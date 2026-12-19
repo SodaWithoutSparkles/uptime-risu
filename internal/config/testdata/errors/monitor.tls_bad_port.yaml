@@ -1,0 +1,6 @@
+# A port is between 1 and 65535 (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    target: api.example.com
+    port: 70000

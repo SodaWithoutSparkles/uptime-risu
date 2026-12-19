@@ -1,0 +1,7 @@
+# A push id is one URL-safe path segment: it appears in /api/v1/push/{id}.
+monitors:
+  - id: backup/nightly
+    type: push
+    interval: 1h
+    push:
+      token: push-token-0123456789abcdef0123456789

@@ -1,0 +1,5 @@
+# A target is one name; whitespace would split it into several arguments (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: "exa mple.com"

@@ -1,0 +1,7 @@
+# record_type must start with a letter and contain only letters and digits
+# (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: example.com
+    record_type: 1A

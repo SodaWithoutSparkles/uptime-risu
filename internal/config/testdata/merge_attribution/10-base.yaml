@@ -1,0 +1,22 @@
+# Base file of the merge-attribution fixture. Each key here is either overridden
+# by 20-overlay.yaml with an invalid value or left alone there, so a diagnostic
+# about an overridden value must name the overlay file and line, not this one.
+risu:
+  timezone: UTC
+  networking:
+    read_timeout: 45s
+
+defaults:
+  timeout: 5s
+
+monitors:
+  - id: base-api
+    type: http
+    url: https://example.com/healthz
+    timeout: 3h
+
+notifications:
+  retry_delay: 10s
+
+retention:
+  results: 168h

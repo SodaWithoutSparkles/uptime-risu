@@ -1,0 +1,27 @@
+# Phase 1 engine fixture: one HTTP monitor and one ALL group.
+#
+# It is used by the tests that never contact the target (boot restore,
+# configuration shape): the URL points at a closed local port, so a check that
+# did run would be unreachable rather than hanging. Tests that drive checks use
+# a generated copy of this configuration with the ephemeral port of an
+# httptest server substituted for the URL — a static file cannot carry a port
+# that only exists once the test starts.
+risu:
+  name: engine-test
+
+defaults:
+  interval: 30s
+  timeout: 2s
+
+monitors:
+  - id: web
+    name: web
+    type: http
+    url: http://127.0.0.1:1/health
+    failure_threshold: 3
+    recovery_threshold: 3
+
+groups:
+  - id: edge
+    policy: all
+    members: [web]

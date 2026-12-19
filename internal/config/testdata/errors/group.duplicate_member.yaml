@@ -1,0 +1,11 @@
+# The same child twice in one group is a duplicate. Membership in two *different*
+# groups is legal and is covered by testdata/valid/shared_membership.yaml (§6.1).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: web
+    policy: all
+    members: [api, api]

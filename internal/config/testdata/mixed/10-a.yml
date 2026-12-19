@@ -1,0 +1,5 @@
+# First file of the mixed-extension fixture.
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz

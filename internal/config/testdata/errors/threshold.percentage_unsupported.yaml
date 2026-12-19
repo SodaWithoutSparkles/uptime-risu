@@ -1,0 +1,20 @@
+# Thresholds are absolute counts, never percentages: a percentage needs a
+# denominator and every choice of denominator changes meaning when a member is
+# disabled (§6.2). `"50%"` must be rejected with threshold.percentage_unsupported,
+# not silently coerced or reported as a plain parse failure.
+monitors:
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: quorum-a
+    policy: quorum
+    quorum_threshold: "50%"
+    members: [db-a, db-b]

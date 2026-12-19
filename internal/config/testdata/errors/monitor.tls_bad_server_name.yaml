@@ -1,0 +1,6 @@
+# server_name is one DNS name; whitespace would split it (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    target: 192.0.2.10
+    server_name: "api example.com"

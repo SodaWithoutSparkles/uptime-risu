@@ -1,0 +1,14 @@
+# A configuration file that holds two YAML documents, separated by a document
+# marker. A configuration file is exactly one document: holding several would
+# make the second one silently ignored, which is worse than rejecting the file
+# (§4.2 step 2). Merging several files is a directory-level operation (§2.3).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+---
+monitors:
+  - id: db
+    type: tcp
+    target: 127.0.0.1
+    port: 5432

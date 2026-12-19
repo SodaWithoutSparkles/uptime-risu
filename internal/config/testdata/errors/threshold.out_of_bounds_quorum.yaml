@@ -1,0 +1,18 @@
+# k must not exceed the enabled member count: a quorum the group can never reach
+# is a structural error (§4.2, §4.3).
+monitors:
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: quorum-a
+    policy: quorum
+    quorum_threshold: 5
+    members: [db-a, db-b]

@@ -1,0 +1,6 @@
+# A target that starts with "@" would be read by dig as a server directive, not
+# a name to resolve (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: "@1.1.1.1"

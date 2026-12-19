@@ -1,0 +1,30 @@
+- type: MESSAGE
+  message:
+    type: RECURSIVE_RESPONSE
+    query_time: !!timestamp 2026-11-02T11:48:20.706Z
+    response_time: !!timestamp 2026-11-02T11:48:20.718Z
+    message_size: 59b
+    socket_family: INET
+    socket_protocol: UDP
+    response_address: "10.255.255.254"
+    response_port: 53
+    query_address: "0.0.0.0"
+    query_port: 0
+    response_message_data:
+      opcode: QUERY
+      status: NOERROR
+      id: 10958
+      flags: qr rd ra ad
+      QUESTION: 1
+      ANSWER: 1
+      AUTHORITY: 0
+      ADDITIONAL: 1
+      OPT_PSEUDOSECTION:
+        EDNS:
+          version: 0
+          flags:
+          udp: 1232
+      QUESTION_SECTION:
+        - 'example.com. IN A'
+      ANSWER_SECTION:
+        - 'example.com. 300 IN A 93.184.216.34'

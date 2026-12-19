@@ -1,0 +1,1002 @@
+/* The panel's single stylesheet (§12.2): neutral, compact, dense, no animation.
+   Colours are defined once as custom properties so the state palette is stated
+   in exactly two places: the property list and the rule that applies it. */
+
+:root {
+  --bg: #fbfbfc;
+  --panel: #ffffff;
+  --panel-alt: #f4f5f7;
+  --line: #dfe1e6;
+  --line-strong: #b9bdc6;
+  --fg: #1b1d21;
+  --fg-muted: #616670;
+  --up: #1f8a4c;
+  --up-bg: #e6f4ec;
+  --down: #c02a2a;
+  --down-bg: #fbe9e9;
+  --degraded: #9a6300;
+  --degraded-bg: #fdf1d8;
+  --unknown: #565a63;
+  --unknown-bg: #e9eaed;
+  --excluded: #868a93;
+  --excluded-bg: #f1f1f3;
+  --accent: #2a5db0;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181c;
+    --panel: #1c1f24;
+    --panel-alt: #22262c;
+    --line: #33383f;
+    --line-strong: #4b515a;
+    --fg: #e7e9ec;
+    --fg-muted: #9ba1ab;
+    --up: #5ec98a;
+    --up-bg: #1b3325;
+    --down: #f08a8a;
+    --down-bg: #3a1f1f;
+    --degraded: #e0b157;
+    --degraded-bg: #3a2f16;
+    --unknown: #b3b7bf;
+    --unknown-bg: #2b2f35;
+    --excluded: #85888f;
+    --excluded-bg: #23262b;
+    --accent: #8ab4f8;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.45 var(--sans);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+.muted {
+  color: var(--fg-muted);
+}
+
+.warn-text {
+  color: var(--degraded);
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.brand-mark {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.probe {
+  color: var(--fg-muted);
+}
+
+/* The probe the panel talks to, stated in the topbar: otherwise a wrong URL, a
+   dead dev server or a CORS rejection leaves the target implicit. `change`
+   clears the token and reloads into the connect form, which keeps this URL. */
+.server-chip {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 5px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.server-chip-change {
+  border: 0;
+  background: none;
+  padding: 0 0 0 5px;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.counters,
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  margin-left: auto;
+}
+
+.c-up {
+  color: var(--up);
+}
+
+.c-down {
+  color: var(--down);
+}
+
+.c-degraded {
+  color: var(--degraded);
+}
+
+.c-unknown {
+  color: var(--unknown);
+}
+
+.conn {
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.conn-live {
+  color: var(--up);
+}
+
+.conn-loading,
+.conn-reconnecting,
+.conn-unauthenticated {
+  color: var(--degraded);
+}
+
+/* Polling is a deliberate tier, not a fault: neutral, unlike a dropped stream. */
+.conn-polling {
+  color: var(--fg-muted);
+}
+
+.conn-denied,
+.conn-error {
+  color: var(--down);
+}
+
+/* ---------------------------------------------------------------- banners */
+
+.banner,
+.strip,
+.notice {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-alt);
+}
+
+.banner-denied,
+.notice-denied {
+  border-left: 4px solid var(--down);
+}
+
+/* The public view is informational, not an error: its banner is neutral-accent,
+   and it must not read like the denied state. */
+.banner-public {
+  border-left: 4px solid var(--accent);
+}
+
+.banner-error,
+.notice-error {
+  border-left: 4px solid var(--down);
+}
+
+.notice-warn {
+  border-left: 4px solid var(--degraded);
+}
+
+.notice-overdue {
+  border-left: 4px solid var(--degraded);
+}
+
+/* A stale snapshot is neither a good nor a bad sign: the schedule simply cannot
+   be judged from it, so the note is neutral (§12.2). */
+.notice-stale {
+  border-left: 4px solid var(--line-strong);
+  color: var(--fg-muted);
+}
+
+.strip {
+  color: var(--fg-muted);
+}
+
+/* ---------------------------------------------------------------- layout */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 30%) 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar {
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--panel);
+}
+
+.main {
+  overflow: auto;
+  padding: 10px 14px 40px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+
+.search label {
+  color: var(--fg-muted);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--bg);
+}
+
+/* ---------------------------------------------------------------- badges */
+
+.badge {
+  display: inline-block;
+  min-width: 68px;
+  text-align: center;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-mini {
+  min-width: 58px;
+  margin-right: 6px;
+}
+
+/* UNKNOWN is neutral: neither the success nor the failure palette (§12.2). */
+.state-up {
+  color: var(--up);
+  background: var(--up-bg);
+}
+
+.state-down {
+  color: var(--down);
+  background: var(--down-bg);
+}
+
+.state-degraded {
+  color: var(--degraded);
+  background: var(--degraded-bg);
+}
+
+.state-unknown {
+  color: var(--unknown);
+  background: var(--unknown-bg);
+  border-style: dashed;
+}
+
+.state-excluded {
+  color: var(--excluded);
+  background: var(--excluded-bg);
+  border-style: dotted;
+}
+
+/* ---------------------------------------------------------------- tree */
+
+.tree,
+.tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+
+.tree-row:hover {
+  background: var(--panel-alt);
+}
+
+.tree-row.is-selected {
+  background: var(--unknown-bg);
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+
+.tree-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  /* Tags wrap to a second line rather than being clipped: the sidebar is
+     narrow, and a shared marker that is cut off is worse than a taller row. */
+  flex-wrap: wrap;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.twisty {
+  width: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+  text-align: center;
+}
+
+.twisty-empty {
+  display: inline-block;
+  cursor: default;
+}
+
+.kind {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg-muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  padding: 0 3px;
+}
+
+.node-name {
+  overflow-wrap: anywhere;
+}
+
+.node-id,
+.detail-id,
+.detail-kind {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.tag {
+  font-size: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  padding: 0 3px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.tag-overdue,
+.tag-error {
+  color: var(--down);
+  border-color: currentColor;
+}
+
+.tag-degraded {
+  color: var(--degraded);
+  border-color: currentColor;
+}
+
+.tag-shared {
+  color: var(--accent);
+  border-color: currentColor;
+}
+
+/* A withheld count is a neutral fact, not a failure: dashed, muted. */
+.tag-withheld {
+  border-style: dashed;
+  color: var(--unknown);
+  border-color: currentColor;
+}
+
+.dimmed {
+  opacity: 0.72;
+}
+
+.cycle-back .muted {
+  font-style: italic;
+}
+
+/* ---------------------------------------------------------------- detail */
+
+.detail-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.detail-head h2 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.decision {
+  font-family: var(--mono);
+  margin: 4px 0 8px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 8px 0 14px;
+}
+
+.grid dt {
+  color: var(--fg-muted);
+}
+
+.grid dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 14px 0 4px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 2px;
+}
+
+.section-head h3 {
+  font-size: 13px;
+  margin: 0;
+}
+
+.diagnostic pre {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  background: var(--panel-alt);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ranges {
+  display: flex;
+  gap: 4px;
+}
+
+.range {
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--panel);
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+.range.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------- push endpoint */
+
+/* The endpoint is a long literal, and the detail column is narrow: it wraps
+   inside its own box instead of widening the grid. */
+.endpoint {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.endpoint-value {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.endpoint-copy {
+  padding: 0 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.endpoint-copy.is-copied {
+  border-color: var(--up);
+  color: var(--up);
+}
+
+.endpoint-hint {
+  font-size: 11px;
+}
+
+.copy-error {
+  color: var(--down);
+  font-size: 11px;
+}
+
+/* ---------------------------------------------------------------- tables */
+
+table.results {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+table.results th,
+table.results td {
+  text-align: left;
+  padding: 1px 8px 1px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+table.results th {
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+
+table.results .row-bad td {
+  color: var(--down);
+}
+
+.diagnostic-cell {
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-word;
+}
+
+/* ---------------------------------------------------------------- incidents */
+
+.incident-open {
+  color: var(--down);
+  font-weight: 600;
+}
+
+.incident-ack {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.children {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2;
+}
+
+.children li {
+  break-inside: avoid;
+}
+
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  color: var(--fg);
+}
+
+.link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.link .node-id {
+  margin-left: 6px;
+}
+
+/* ---------------------------------------------------------------- chart */
+
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0 4px;
+}
+
+.chart-title {
+  color: var(--fg-muted);
+}
+
+.avail {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.avail-good {
+  color: var(--up);
+}
+
+.avail-warn {
+  color: var(--degraded);
+}
+
+.avail-bad {
+  color: var(--down);
+}
+
+.avail-none {
+  color: var(--unknown);
+}
+
+.qualifiers {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline {
+  display: block;
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+}
+
+.track {
+  fill: var(--panel-alt);
+}
+
+.seg-up {
+  fill: var(--up);
+}
+
+.seg-down {
+  fill: var(--down);
+}
+
+.seg-degraded {
+  fill: var(--degraded);
+}
+
+.seg-unknown {
+  fill: var(--unknown-bg);
+}
+
+.seg-covered {
+  fill: var(--up);
+}
+
+.axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.axis-label {
+  fill: var(--fg-muted);
+  font-size: 10px;
+  font-family: var(--mono);
+}
+
+.axis-label-end {
+  text-anchor: end;
+}
+
+/* Latency is a measurement, not a verdict: one neutral line and points. */
+.latency-chart {
+  margin-top: 8px;
+}
+
+.latency-plot {
+  display: block;
+  width: 100%;
+  height: 130px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+}
+
+.latency-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.latency-point {
+  fill: var(--accent);
+}
+
+.latency-guide {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.latency-label {
+  text-anchor: end;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 0;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line-strong);
+}
+
+/* The legend swatches are HTML spans, so the SVG `fill` of .seg-* does not
+   reach them: the background has to be stated in the same palette. */
+.swatch.seg-up {
+  background: var(--up);
+}
+
+.swatch.seg-down {
+  background: var(--down);
+}
+
+.swatch.seg-degraded {
+  background: var(--degraded);
+}
+
+.swatch.seg-unknown {
+  background: var(--unknown-bg);
+}
+
+.empty-tree {
+  padding: 8px 12px;
+}
+
+/* ------------------------------------------------------- public status view */
+
+.public {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.public-body {
+  flex: 1;
+  padding: 10px 14px 40px;
+  overflow: auto;
+}
+
+.public-note {
+  margin: 10px 0;
+}
+
+.public-note h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.public-tree .tree-row {
+  padding-right: 6px;
+}
+
+/* The public tree is fully expanded; the label is the drill-down link, so
+   hovering the row itself does not change the background. */
+.public-tree .tree-row:hover {
+  background: none;
+}
+
+.signin {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.signin label {
+  color: var(--fg-muted);
+}
+
+.signin input {
+  min-width: 220px;
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--bg);
+}
+
+/* The URL hint is a sentence, not another control: it sits on its own line. */
+.signin-hint {
+  flex-basis: 100%;
+}
+
+/* ------------------------------------------------------- public drill-down */
+
+/* A published resource is a link now. It keeps the list's colour and only
+   shows the accent on hover/focus, so the list still reads as a list; the
+   focus ring is the browser's own (the element is a real anchor). */
+.public-link {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.public-link:hover,
+.public-link:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.public-back {
+  color: var(--accent);
+  text-decoration: none;
+  display: inline-block;
+}
+
+.public-back:hover,
+.public-back:focus-visible {
+  text-decoration: underline;
+}
+
+.public-detail-head {
+  margin-top: 2px;
+}
+
+.public-children {
+  margin: 4px 0 12px;
+}
+
+.public-children li {
+  margin: 1px 0;
+}
+
+/* The child row puts the state badge beside the name, like the local tree. */
+.public-children .public-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+/* Resource links in the new tables (silences, incidents, members). */
+.results a {
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------------- forms */
+
+.form-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+
+.form-row label {
+  color: var(--fg-muted);
+  min-width: 62px;
+}
+
+.form-row select,
+.form-row input {
+  min-width: 180px;
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--bg);
+}
+
+.form-row input[type='number'] {
+  min-width: 84px;
+}
+
+.form-error {
+  color: var(--down);
+  font-size: 11px;
+}
+
+.reason-cell {
+  overflow-wrap: anywhere;
+}
+
+.silence-delete {
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+@media (max-width: 860px) {
+  /* The topbar wraps into more rows on a phone: let the counter cluster wrap and
+     give the meta line (updates, snapshot age, refresh) its own full-width row
+     instead of overflowing off the right edge (§4.10). */
+  .topbar {
+    row-gap: 8px;
+  }
+
+  .counters {
+    flex-wrap: wrap;
+  }
+
+  .meta {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    max-height: 45vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .children {
+    columns: 1;
+  }
+}

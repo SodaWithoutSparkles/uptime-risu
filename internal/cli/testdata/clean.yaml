@@ -1,0 +1,32 @@
+# A configuration with no diagnostics at all: `risu config validate` exits 0 and
+# `risud -check` exits 0. Both monitor types here are checked only against the
+# configuration itself, so the outcome does not depend on the host (§5.2):
+# a script or icmp monitor would add exec.missing_dependency on some machines.
+risu:
+  name: edge-1
+  listen: 127.0.0.1:8080
+  # concurrency and script_concurrency are set explicitly so the fixture
+  # exercises values other than §3.1's defaults; both keys are optional and an
+  # absent one is accepted, not a malformed value.
+  concurrency: 16
+  script_concurrency: 8
+
+defaults:
+  interval: 30s
+  timeout: 10s
+
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+    expect_status: [200]
+
+  - id: db
+    type: tcp
+    target: 10.0.0.9
+    port: 5432
+
+groups:
+  - id: web-stack
+    policy: all
+    members: [api, db]

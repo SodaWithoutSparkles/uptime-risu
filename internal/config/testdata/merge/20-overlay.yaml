@@ -1,0 +1,24 @@
+# Second file of the directory fixture. `name` overrides the earlier scalar,
+# `listen` and `concurrency` are untouched by this file and survive, `timeout`
+# is added to the defaults block, one networking timeout merges in beside the
+# first file's other one, and monitors/groups append after the first file's
+# entries (§2.3).
+risu:
+  name: overlay
+  script_concurrency: 2
+  networking:
+    idle_timeout: 3m
+
+defaults:
+  timeout: 5s
+
+monitors:
+  - id: db
+    type: tcp
+    target: 127.0.0.1
+    port: 5432
+
+groups:
+  - id: db-cluster
+    policy: all
+    members: [db]

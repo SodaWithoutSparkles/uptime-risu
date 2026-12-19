@@ -1,0 +1,22 @@
+# WEIGHTED requires 1 <= F <= T (§6.2.1). A floor above the quorum threshold is
+# out of bounds.
+monitors:
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: weighted-a
+    policy: weighted
+    quorum_threshold: 3
+    degraded_floor: 5
+    members: [db-a, db-b]
+    weights:
+      db-a: 2
+      db-b: 1

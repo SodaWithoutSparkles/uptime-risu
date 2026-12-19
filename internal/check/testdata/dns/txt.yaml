@@ -1,0 +1,31 @@
+- type: MESSAGE
+  message:
+    type: RECURSIVE_RESPONSE
+    query_time: !!timestamp 2026-11-02T11:49:46.582Z
+    response_time: !!timestamp 2026-11-02T11:49:46.586Z
+    message_size: 109b
+    socket_family: INET
+    socket_protocol: UDP
+    response_address: "10.255.255.254"
+    response_port: 53
+    query_address: "0.0.0.0"
+    query_port: 0
+    response_message_data:
+      opcode: QUERY
+      status: NOERROR
+      id: 14518
+      flags: qr rd ra ad
+      QUESTION: 1
+      ANSWER: 2
+      AUTHORITY: 0
+      ADDITIONAL: 1
+      OPT_PSEUDOSECTION:
+        EDNS:
+          version: 0
+          flags:
+          udp: 1232
+      QUESTION_SECTION:
+        - 'example.com. IN TXT'
+      ANSWER_SECTION:
+        - 'example.com. 228 IN TXT "v=spf1 -all"'
+        - 'example.com. 228 IN TXT "_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9"'

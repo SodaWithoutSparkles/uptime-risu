@@ -1,0 +1,21 @@
+# First file of the directory fixture (testdata/merge). Files merge in filename
+# order (§2.3): mappings deep-merge per key, sequences append.
+risu:
+  name: base
+  listen: 127.0.0.1:8080
+  concurrency: 4
+  networking:
+    read_timeout: 45s
+
+defaults:
+  interval: 30s
+
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: web
+    policy: all
+    members: [api]

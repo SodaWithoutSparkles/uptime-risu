@@ -1,0 +1,11 @@
+# A membership cycle: left contains right and right contains left. The group
+# graph is a DAG, and every policy is subject to the same rule — the cycle is a
+# property of membership, not of the policy (§6.1).
+groups:
+  - id: left
+    policy: all
+    members: [right]
+
+  - id: right
+    policy: any
+    members: [left]

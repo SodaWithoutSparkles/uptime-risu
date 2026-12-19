@@ -1,0 +1,23 @@
+# The enabled weights must sum without overflowing the weight type (§4.3).
+monitors:
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: weighted-a
+    policy: weighted
+    # The partial sum before the overflowing member is 1, so a threshold check
+    # run on it would wrongly report threshold.out_of_bounds. The overflow is
+    # the only structural error this fixture asserts.
+    quorum_threshold: 5
+    members: [db-a, db-b]
+    weights:
+      db-a: 1
+      db-b: 9223372036854775807

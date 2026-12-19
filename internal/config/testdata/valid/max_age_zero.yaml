@@ -1,0 +1,14 @@
+# `max_age: 0` disables staleness for operators who prefer to keep the last
+# observed state indefinitely. It is legal and it is not a warning (§5.4.2).
+monitors:
+  - id: legacy-appliance
+    type: http
+    url: https://10.0.0.5/healthz
+    interval: 30s
+    timeout: 10s
+    max_age: 0
+
+groups:
+  - id: legacy
+    policy: all
+    members: [legacy-appliance]

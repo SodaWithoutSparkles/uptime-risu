@@ -1,0 +1,10 @@
+# A minimal configuration whose `risu:` block omits concurrency and
+# script_concurrency. §4.5 gives both keys no required value, so this must load
+# with no structural error and resolve to the documented §3.1 defaults.
+risu:
+  name: edge-1
+
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz

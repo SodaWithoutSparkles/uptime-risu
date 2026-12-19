@@ -1,0 +1,10 @@
+# `buddy` is not one of the four policies (all, any, quorum, weighted, §6.2).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: web
+    policy: buddy
+    members: [api]

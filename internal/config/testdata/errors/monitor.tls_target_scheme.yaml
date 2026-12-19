@@ -1,0 +1,5 @@
+# target is a hostname, not a URL: the scheme is not part of it (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    target: https://api.example.com

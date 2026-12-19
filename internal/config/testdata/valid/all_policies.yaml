@@ -1,0 +1,127 @@
+# A configuration that exercises every monitor type, all four policies, weights,
+# multiple membership, `published`, rich metadata, an explicit tolerance and a
+# suppressed warning. It is the widest valid fixture in this package.
+#
+# The warnings it is expected to produce are asserted by the test, not here:
+# two quorum.no_redundancy_headroom (k equals the enabled members, T equals the
+# total weight), one stale.long_unknown_window for the daily script — suppressed
+# by warnings.suppressed below — and possibly the ping-related pair, which
+# depends on the host.
+risu:
+  name: edge-1
+  listen: 127.0.0.1:8080
+  data_dir: /var/lib/risu
+  concurrency: 16
+  script_concurrency: 8
+  timezone: UTC
+
+warnings:
+  suppressed: [stale.long_unknown_window]
+
+defaults:
+  interval: 30s
+  timeout: 10s
+  max_age: 2m
+
+monitors:
+  - id: api
+    type: http
+    name: Public API
+    url: https://example.com/healthz
+    method: GET
+    expect_status: [200, 204]
+    expect_body: ok
+    headers:
+      X-Probe: risu
+    published: true
+    rich_metadata: json
+
+  - id: db-a
+    type: tcp
+    target: 10.0.0.9
+    port: 5432
+
+  - id: db-b
+    type: tcp
+    target: 10.0.0.10
+    port: 5432
+
+  - id: db-c
+    type: tcp
+    target: 10.0.0.11
+    port: 5432
+    enabled: false
+
+  - id: nightly-backup
+    type: script
+    command: sh
+    args: [-c, "exit 0"]
+    interval: 24h
+    max_age: 48h
+
+  - id: icmp-edge
+    type: icmp
+    target: 1.1.1.1
+    count: 4
+    rich_metadata: icmp
+    icmp_dialect: iputils
+
+  - id: dns-edge
+    type: dns
+    target: example.com
+    record_type: aaaa
+    server: 1.1.1.1
+    expect_rcode: noerror
+    expect_answers: ["2606:4700:4700::1111"]
+    min_answers: 2
+    rich_metadata: dns
+
+  - id: dns-defaults
+    type: dns
+    target: example.org
+
+  - id: tls-edge
+    type: tls
+    target: api.example.com
+    port: 8443
+    server_name: api.internal.example.com
+    min_days: 30
+    rich_metadata: tls
+
+  - id: tls-defaults
+    type: tls
+    target: 192.0.2.10
+
+  - id: backup-push
+    type: push
+    name: Backup heartbeat
+    interval: 1h
+    max_age: 2h
+    push:
+      token: push-token-0123456789abcdef0123456789
+      extract: [msg, ping]
+
+groups:
+  - id: db-cluster
+    policy: any
+    degraded_floor: 1
+    members: [db-a, db-b, db-c]
+
+  - id: db-quorum
+    policy: quorum
+    quorum_threshold: 2
+    members: [db-a, db-b, db-c]
+
+  - id: weighted-stack
+    policy: weighted
+    quorum_threshold: 3
+    degraded_floor: 2
+    members: [db-a, db-b]
+    weights:
+      db-a: 2
+      db-b: 1
+
+  - id: web-stack
+    policy: all
+    tolerate_degraded: 0
+    members: [api, db-cluster, db-quorum, weighted-stack, nightly-backup, icmp-edge]

@@ -1,0 +1,56 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/dev
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+
+      - name: panel dependencies
+        run: cd panel && npm ci
+
+      - name: panel build
+        run: make panel
+
+      - name: cross build
+        run: NIGHTLY_BUILD=1 make cross
+
+      - name: version
+        run: ./bin/risud-linux-amd64 -version
+
+      - name: Include license and attribution
+        run: cp LICENSE NOTICE bin/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: risu-nightly-${{ github.run_number }}
+          path: bin/*
+          retention-days: 14
+          if-no-files-found: error

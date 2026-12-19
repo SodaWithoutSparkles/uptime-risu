@@ -1,0 +1,11 @@
+# `edge-typo` names no monitor and no group: an unresolvable member reference is
+# structural (§4.3).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: edge
+    policy: all
+    members: [api, edge-typo]

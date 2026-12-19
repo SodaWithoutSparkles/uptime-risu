@@ -1,0 +1,9 @@
+# max_age 39s is below interval 30s + timeout 10s: a check can expire before it
+# completes (§4.3, §5.4.4).
+monitors:
+  - id: slow
+    type: http
+    url: https://example.com/healthz
+    interval: 30s
+    timeout: 10s
+    max_age: 39s

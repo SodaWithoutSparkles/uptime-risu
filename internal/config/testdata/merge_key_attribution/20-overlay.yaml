@@ -1,0 +1,7 @@
+# Overlay file: the merge key installs the invalid timezone from this file, so
+# the diagnostic must point at the anchor's line here. The null public_url keeps
+# the base file's value, so it must not claim that value's attribution.
+risu:
+  <<: &risu-overrides
+    timezone: Mars/Olympus
+  public_url: null

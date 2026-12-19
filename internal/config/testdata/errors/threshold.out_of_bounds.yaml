@@ -1,0 +1,7 @@
+# failure_threshold must be 1–10 (§5.4.2). 11 is a structural error, not a
+# monitor that behaves surprisingly.
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+    failure_threshold: 11

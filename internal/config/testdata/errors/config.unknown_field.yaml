@@ -1,0 +1,7 @@
+# Decoding is strict: an unknown key is a structural error, not a no-op (§4.2
+# step 2, "validate syntax and references").
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+    interval_seconds: 30

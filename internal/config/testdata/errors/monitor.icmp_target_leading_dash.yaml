@@ -1,0 +1,7 @@
+# A target that starts with "-" would be read by ping as an option rather than
+# as the host to probe, so it is rejected at load time rather than passed
+# through (§5.2, R1 §4.9).
+monitors:
+  - id: edge
+    type: icmp
+    target: "-f"

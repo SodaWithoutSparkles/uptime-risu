@@ -1,0 +1,7 @@
+# A push monitor without its own interval is accepted, but the inherited
+# cadence is worth a warning: it is the basis of the default deadline.
+monitors:
+  - id: heartbeat
+    type: push
+    push:
+      token: push-token-0123456789abcdef0123456789

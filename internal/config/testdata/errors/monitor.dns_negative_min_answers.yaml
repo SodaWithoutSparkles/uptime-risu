@@ -1,0 +1,6 @@
+# min_answers is a count of answer records and cannot be negative (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: example.com
+    min_answers: -1

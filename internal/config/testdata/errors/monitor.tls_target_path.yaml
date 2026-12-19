@@ -1,0 +1,5 @@
+# target is a hostname; a path has no place in it (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    target: api.example.com/health

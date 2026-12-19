@@ -1,0 +1,9 @@
+# `rich_metadata: icmp` with no declared dialect. §5.2 requires the dialect to be
+# declared and forbids silently mis-parsing the other one, so extraction is
+# refused and icmp.unknown_ping_dialect is recorded (§4.3, §5.2).
+monitors:
+  - id: icmp-edge
+    type: icmp
+    target: 1.1.1.1
+    count: 4
+    rich_metadata: icmp

@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+
+      - run: npm ci --prefix panel
+
+      - run: make panel
+
+      - name: gofmt
+        run: |
+          out="$RUNNER_TEMP/gofmt.txt"
+          gofmt -l ./cmd ./internal ./panel > "$out"
+          test ! -s "$out" || {
+            echo "gofmt: these files are not formatted:"
+            cat "$out"
+            exit 1
+          }
+
+      - run: go build ./...
+
+      - run: go vet ./...
+
+      - run: go test -count=1 ./...
+
+      - name: test (race)
+        run: go test -race ./internal/api ./internal/authz ./internal/config ./internal/engine ./internal/cli ./internal/store ./internal/notify ./internal/maintenance ./internal/reload
+
+      - name: build (static)
+        run: CGO_ENABLED=0 go build ./cmd/risud ./cmd/risu ./cmd/risuc
+
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+
+      - run: npm ci
+
+      - run: npm test

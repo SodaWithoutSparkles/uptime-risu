@@ -1,0 +1,22 @@
+# A child may appear in several groups — one database serving two services is an
+# ordinary shape — and that is never a duplicate (§6.1). A duplicate is the same
+# child twice in one group's members, which testdata/errors/group.duplicate_member.yaml
+# covers.
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+  - id: worker
+    type: script
+    command: sh
+    args: [-c, "exit 0"]
+
+groups:
+  - id: web
+    policy: all
+    members: [api, worker]
+
+  - id: batch
+    policy: all
+    members: [worker]

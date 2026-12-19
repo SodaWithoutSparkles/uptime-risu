@@ -1,0 +1,12 @@
+# A group reuses a monitor's id. Membership references would be ambiguous, so
+# monitors and groups share one id space (§4.4) and this is reported once as
+# group.duplicate_id.
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: api
+    policy: all
+    members: [api]

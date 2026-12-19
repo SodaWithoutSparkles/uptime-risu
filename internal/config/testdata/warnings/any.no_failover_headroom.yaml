@@ -1,0 +1,13 @@
+# An ANY group with one enabled child has no failover headroom: it is UP only
+# when that child is UP, and its inherent degradation band is unreachable
+# (§4.3, §6.2).
+monitors:
+  - id: only-backend
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+groups:
+  - id: solo
+    policy: any
+    members: [only-backend]

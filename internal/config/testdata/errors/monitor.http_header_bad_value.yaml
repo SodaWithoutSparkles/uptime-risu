@@ -1,0 +1,7 @@
+# A header value must not contain CR, LF or another control byte (§5.2).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+    headers:
+      X-Trace: "before\nafter"

@@ -1,0 +1,92 @@
+# Monitors. Entries from every file append in file order.
+monitors:
+  # One probe covers DNS, TCP, TLS and HTTP: a valid certificate and a 200 with
+  # the expected body all have to pass.
+  - id: example-web
+    type: http
+    name: Example site
+    url: https://example.com
+    expect_status: [200]
+    expect_body: "Example Domain"
+    interval: 60s
+    timeout: 10s
+    failure_threshold: 2
+    recovery_threshold: 1
+    published: true
+
+  # Shells out to the host's ping binary. With an iputils ping, the extracted
+  # min/avg/max/mdev are stored on each check result and returned by the history
+  # API with include=results (GET /api/v1/history?...&include=results).
+  # risu history shows availability only.
+  - id: cloudflare-icmp
+    type: icmp
+    name: Cloudflare DNS (ICMP)
+    target: 1.1.1.1
+    count: 4
+    interval: 30s
+    timeout: 5s
+    rich_metadata: icmp
+    icmp_dialect: iputils
+
+  # A completed TCP connection is the whole assertion: no TLS, no HTTP.
+  - id: cloudflare-tcp
+    type: tcp
+    name: Cloudflare 1.1.1.1 (TCP 443)
+    target: 1.1.1.1
+    port: 443
+    interval: 30s
+
+  # A tcp monitor can also check a unix-domain socket. Set `socket` and omit
+  # `target` and `port`; the two forms are mutually exclusive. No live socket
+  # monitor is shipped here because the example must load on hosts without
+  # Docker. To use this shape, uncomment it and make sure risud's user is in the
+  # socket's group (for Docker, usually `docker`):
+  #
+  # - id: docker-sock
+  #   type: tcp
+  #   name: Docker daemon
+  #   socket: /var/run/docker.sock
+  #   interval: 30s
+  #   timeout: 5s
+
+  # Resolves example.com through the system resolver and records the dig fields
+  # (dns_status, dns_answers, dns_query_ms) on each check result. Needs dig from
+  # BIND 9.18 or later, because older releases reject +yaml. No address is
+  # asserted: the addresses of example.com change.
+  - id: example-dns
+    type: dns
+    name: Example A record
+    target: example.com
+    record_type: A
+    interval: 60s
+    timeout: 5s
+    rich_metadata: dns
+
+  # One verified TLS handshake against the same host as example-web. The daemon
+  # performs the handshake itself: no external binary and no root access. The
+  # system roots must verify the chain and the name, and the certificate must
+  # have at least 7 days left. Records the tls_* metadata on each check result.
+  - id: example-tls
+    type: tls
+    name: Example site certificate
+    target: example.com
+    port: 443
+    min_days: 7
+    interval: 6h
+    rich_metadata: tls
+
+  - id: hosts-file
+    type: script
+    name: Hosts file readable
+    command: /bin/sh
+    args: ["-c", "test -r /etc/hosts"]
+    interval: 5m
+
+  - id: backup-heartbeat
+    type: push
+    name: Nightly backup
+    interval: 5m
+    max_age: 10m
+    push:
+      token: 0123456789abcdef0123456789abcdef
+      extract: [host, msg]

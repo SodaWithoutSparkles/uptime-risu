@@ -1,0 +1,7 @@
+# A push block must declare exactly one token source; this one declares none.
+monitors:
+  - id: heartbeat
+    type: push
+    interval: 1h
+    push:
+      extract: [msg]

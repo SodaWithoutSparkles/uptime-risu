@@ -1,0 +1,5 @@
+# A tls monitor requires target: it is the host to connect to (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    port: 443

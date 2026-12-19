@@ -1,0 +1,12 @@
+# A group with no enabled children asserts availability over nothing (§4.3,
+# §6.2 "The empty group"). Disabled children are excluded, never counted (§5.4.5).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+    enabled: false
+
+groups:
+  - id: web
+    policy: all
+    members: [api]

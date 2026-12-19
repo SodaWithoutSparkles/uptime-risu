@@ -1,0 +1,10 @@
+# A suppression entry that names no warning is an error. Suppression is durable,
+# so a typo here would leave the operator believing a warning had been accepted
+# while it is still reported — and still fails --strict (§4.3).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+warnings:
+  suppressed: [stale.not_a_warning]

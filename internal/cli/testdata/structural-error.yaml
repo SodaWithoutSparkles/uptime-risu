@@ -1,0 +1,20 @@
+# A structurally invalid configuration: `groups[0].members` names a monitor that
+# does not exist, which rejects the whole configuration (§4.3, §4.2). The counts
+# stay reportable, so `--format json` still carries `valid: false` with both
+# counts and the error path — the case cli.md's JSON example shows.
+risu:
+  name: edge-1
+  # See clean.yaml: concurrency and script_concurrency are optional and set
+  # explicitly here.
+  concurrency: 16
+  script_concurrency: 8
+
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: edge
+    policy: all
+    members: [api, edge-typo]

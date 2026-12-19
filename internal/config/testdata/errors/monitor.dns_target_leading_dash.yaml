@@ -1,0 +1,6 @@
+# A target that starts with "-" after trimming would be read by dig as an
+# option, so it is rejected rather than passed through (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: " -example.com"

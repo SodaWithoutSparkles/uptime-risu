@@ -1,0 +1,14 @@
+# Two groups declare the same stable id (§4.3, §4.4).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+groups:
+  - id: web
+    policy: all
+    members: [api]
+
+  - id: web
+    policy: all
+    members: [api]

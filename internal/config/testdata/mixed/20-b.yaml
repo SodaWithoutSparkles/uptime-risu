@@ -1,0 +1,7 @@
+# Second file of the mixed-extension fixture: .yml is read exactly like .yaml
+# and merges in filename order (§2.3).
+monitors:
+  - id: db
+    type: tcp
+    target: 127.0.0.1
+    port: 5432

@@ -1,0 +1,6 @@
+# A push monitor has no probe: without its push block it has no ingest
+# credential at all.
+monitors:
+  - id: heartbeat
+    type: push
+    interval: 1h

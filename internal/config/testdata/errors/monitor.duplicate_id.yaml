@@ -1,0 +1,10 @@
+# Two monitors declare the same stable id. History is attributed by id, so this
+# is structural (§4.3, §4.4).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+  - id: api
+    type: http
+    url: https://example.org/healthz

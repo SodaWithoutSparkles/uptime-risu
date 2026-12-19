@@ -1,0 +1,30 @@
+- type: MESSAGE
+  message:
+    type: RECURSIVE_RESPONSE
+    query_time: !!timestamp 2026-11-02T11:50:00.100Z
+    response_time: !!timestamp 2026-11-02T11:50:00.104Z
+    message_size: 55b
+    socket_family: INET
+    socket_protocol: UDP
+    response_address: "10.255.255.254"
+    response_port: 53
+    query_address: "0.0.0.0"
+    query_port: 0
+    response_message_data:
+      opcode: QUERY
+      status: NOERROR
+      id: 31415
+      flags: qr rd ra
+      QUESTION: 1
+      ANSWER: 0
+      AUTHORITY: 1
+      ADDITIONAL: 1
+      OPT_PSEUDOSECTION:
+        EDNS:
+          version: 0
+          flags:
+          udp: 1232
+      QUESTION_SECTION:
+        - 'example.com. IN AAAA'
+      AUTHORITY_SECTION:
+        - 'example.com. 300 IN SOA ns.icann.org. noc.dns.icann.org. 2026110200 7200 3600 1209600 3600'

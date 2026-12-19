@@ -1,0 +1,8 @@
+# A deadline shorter than one heartbeat period expires between reports.
+monitors:
+  - id: heartbeat
+    type: push
+    interval: 2h
+    max_age: 1h
+    push:
+      token: push-token-0123456789abcdef0123456789

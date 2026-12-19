@@ -1,0 +1,24 @@
+# Overlay file: every invalid value below overrides a base-file key or adds a
+# new key to a base-file block, and each diagnostic must point at its own line
+# here rather than at the base file that introduced the block.
+risu:
+  timezone: Mars/Olympus
+  networking:
+    read_timeout: 1s
+    idle_timeout: 1s
+
+defaults:
+  timeout: 0s
+
+monitors:
+  - id: overlay-db
+    type: tcp
+    target: 127.0.0.1
+    port: 5432
+    timeout: 2h
+
+notifications:
+  retry_delay: -1s
+
+retention:
+  cleanup_interval: 0s

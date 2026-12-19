@@ -1,0 +1,6 @@
+# min_days is a remaining-lifetime threshold and cannot be negative (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    target: api.example.com
+    min_days: -1

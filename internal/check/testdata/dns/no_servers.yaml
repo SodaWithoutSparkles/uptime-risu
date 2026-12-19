@@ -1,0 +1,7 @@
+
+; <<>> DiG 9.20.24-1ubuntu0.4-Ubuntu <<>> @192.0.2.1 example.com A +yaml +time=1 +tries=1
+; (1 server found)
+;; global options: +cmd
+- type: DIG_ERROR
+  message: |
+    no servers could be reached

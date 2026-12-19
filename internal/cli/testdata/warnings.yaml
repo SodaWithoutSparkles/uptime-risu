@@ -1,0 +1,46 @@
+# A configuration that is accepted with four warnings (plus one more from the
+# `solo` group), one of them suppressed, so the CLI can be tested for the exit
+# codes cli.md distinguishes: warnings alone are success, and --strict is what
+# makes them fail a pre-deploy hook (§4.3, cli.md).
+#
+# Every warning here is host-independent: the staleness pair and the two group
+# warnings are pure configuration arithmetic, and the missing executable is an
+# absolute path that no host has (§4.2).
+risu:
+  name: edge-1
+  # See clean.yaml: concurrency and script_concurrency are optional and set
+  # explicitly here.
+  concurrency: 16
+  script_concurrency: 8
+
+warnings:
+  suppressed:
+    - stale.long_unknown_window
+
+monitors:
+  - id: slow
+    type: http
+    url: https://example.com/healthz
+    # stale.max_age_below_runtime: 30s < interval 30s + timeout 10s (§5.4.4).
+    max_age: 30s
+
+  - id: weekly-audit
+    type: http
+    url: https://example.com/audit
+    # stale.long_unknown_window, suppressed above (§5.4.4, §4.3).
+    max_age: 48h
+
+  - id: nag
+    type: script
+    # exec.missing_dependency: not present on any host (§4.2, §5.3).
+    command: /nonexistent/risu-cli-test/nag.sh
+
+groups:
+  - id: db-cluster
+    policy: quorum
+    quorum_threshold: 2
+    members: [slow, weekly-audit]
+
+  - id: solo
+    policy: any
+    members: [nag]

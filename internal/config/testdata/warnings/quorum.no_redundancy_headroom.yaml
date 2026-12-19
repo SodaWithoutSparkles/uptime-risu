@@ -1,0 +1,18 @@
+# k equals the enabled member count: no member may fail before the group leaves
+# quorum (§4.3, §6.2.1).
+monitors:
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: db-cluster
+    policy: quorum
+    quorum_threshold: 2
+    members: [db-a, db-b]

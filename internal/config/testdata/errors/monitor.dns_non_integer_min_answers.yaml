@@ -1,0 +1,6 @@
+# min_answers is an integer count, not a word (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: example.com
+    min_answers: many

@@ -1,0 +1,19 @@
+# Groups. Members name monitor ids from any file in this directory.
+groups:
+  - id: web
+    policy: all
+    published: true
+    members: [example-web, example-tls, hosts-file]
+
+  # Two independent checks of one target: ICMP and TCP 443.
+  - id: edge
+    policy: all
+    published: true
+    members: [cloudflare-icmp, cloudflare-tcp]
+
+  # DNS resolution of the example site. Kept apart from `edge`, which checks
+  # 1.1.1.1 over ICMP and TCP.
+  - id: dns
+    policy: all
+    published: true
+    members: [example-dns]

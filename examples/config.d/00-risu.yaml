@@ -1,0 +1,9 @@
+# Core daemon settings. A later file may override any key here, one key at a time.
+risu:
+  name: beta-probe
+  listen: 127.0.0.1:8080
+  data_dir: ./data
+
+defaults:
+  interval: 60s
+  timeout: 10s

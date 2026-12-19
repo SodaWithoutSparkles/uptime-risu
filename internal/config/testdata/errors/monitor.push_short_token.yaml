@@ -1,0 +1,7 @@
+# The public ingest endpoint requires a token of at least 32 characters.
+monitors:
+  - id: heartbeat
+    type: push
+    interval: 1h
+    push:
+      token: short-token

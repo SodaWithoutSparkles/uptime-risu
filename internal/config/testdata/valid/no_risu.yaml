@@ -1,0 +1,6 @@
+# A configuration with no `risu:` block at all. The block is optional, so the
+# risu settings resolve to their defaults and nothing is treated as missing.
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz

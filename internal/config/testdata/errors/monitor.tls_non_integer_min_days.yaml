@@ -1,0 +1,6 @@
+# min_days is an integer day count, not a word (§5.2).
+monitors:
+  - id: cert
+    type: tls
+    target: api.example.com
+    min_days: fortnight

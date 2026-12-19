@@ -1,0 +1,216 @@
+# Release only the current main tip after its push CI succeeds.
+#
+# Version source: `version.txt`, written ONLY by this workflow through
+# `scripts/bump_version.py`. The bumped version is derived from the previous
+# tag with git-cliff (conventional-commit rules in `cliff.toml`); when no
+# matching release tag exists yet the first release is bootstrapped at the
+# current `version.txt`, because `git cliff --bumped-version` cannot see a
+# history to bump from.
+#
+# The bump commit (`chore(release): release vX.Y.Z`) is skipped by the guard
+# below and by `cliff.toml`, so re-running this workflow on its own output is a
+# no-op and the release commit itself never counts as a change.
+#
+# Build the panel from the release source before cross-compiling risud.
+# Use the same generated files for the standalone GitHub Release asset.
+
+name: release
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: skip superseded builds and release commits
+        id: guard
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-parse HEAD)" != "$TESTED_SHA" ]]; then
+            echo "main moved since CI ran; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$(git log -1 --format=%s)" == chore\(release\)* ]]; then
+            echo "release commit; skipping"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+
+      - name: install git-cliff
+        uses: taiki-e/install-action@git-cliff
+
+      - name: compute next version
+        id: version
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          base="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' | head -n1 || true)"
+          if [ -n "$base" ]; then
+            next="$(git cliff --bumped-version)"
+            if [ "$next" = "$base" ]; then
+              echo "no releasable commits since $base"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            # Bootstrap: the current version.txt is the first release.
+            next="v$(tr -d '[:space:]' < version.txt)"
+          fi
+          case "$next" in v*) ;; *) next="v$next" ;; esac
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: generate release notes
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: git cliff --unreleased --tag "$NEXT" --strip header -o "$RUNNER_TEMP/notes.md"
+
+      - name: bump version
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: python3 scripts/bump_version.py "$NEXT"
+
+      - name: verify consistency
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          git diff --stat
+          want="${NEXT#v}"
+          got="$(tr -d '\r\n' < version.txt)"
+          if [ "$got" != "$want" ]; then
+            echo "version.txt is '$got', expected '$want'"
+            exit 1
+          fi
+
+      - name: configure git
+        if: steps.version.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: commit version bump
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          # Only the files bump_version.py owns. bin/ is gitignored and the
+          # notes live in $RUNNER_TEMP, so neither can be staged here.
+          git add version.txt panel/package.json internal/cli/cli.go \
+            docs/*.md docs/**/*.md
+          if git diff --cached --quiet; then
+            # Bootstrap case: with no tag yet, NEXT is the current version.txt,
+            # so the bump is a no-op and this release tags HEAD as it stands.
+            echo "no version change to commit; tagging HEAD"
+          else
+            git commit -m "chore(release): release $NEXT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.release == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+
+      - name: build and package panel
+        if: steps.version.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          npm ci --prefix panel
+          make panel
+          tar -czf "$RUNNER_TEMP/risu-panel.tar.gz" LICENSE NOTICE -C panel/dist .
+
+      # After the commit: the tree is clean, so the stamp carries the commit
+      # hash and no -dirty marker -- which the next step asserts.
+      - name: build release binaries
+        if: steps.version.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          make cross
+          version="$(./bin/risu-linux-amd64 version)"
+          echo "risu:  $version"
+          echo "risud: $(./bin/risud-linux-amd64 -version)"
+          case "$version" in
+            *-dirty*)
+              echo "release binaries are stamped -dirty: $version"
+              exit 1
+              ;;
+          esac
+          if ! printf '%s' "$version" | grep -Eq '(^| )v[0-9]+\.[0-9]+\.[0-9]+ - [0-9a-f]{7,40}$'; then
+            echo "release binaries are not stamped with a clean commit: $version"
+            exit 1
+          fi
+
+      - name: tag
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          git tag -a "$NEXT" -m "$NEXT"
+
+      - name: push
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$NEXT"
+
+      - name: create GitHub release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          gh release create "$NEXT" \
+            --title "$NEXT" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --verify-tag \
+            LICENSE NOTICE \
+            "$RUNNER_TEMP/risu-panel.tar.gz" \
+            bin/risud-linux-amd64 \
+            bin/risu-linux-amd64 \
+            bin/risuc-linux-amd64 \
+            bin/risud-linux-arm64 \
+            bin/risu-linux-arm64 \
+            bin/risuc-linux-arm64

@@ -1,0 +1,25 @@
+- type: MESSAGE
+  message:
+    type: RECURSIVE_RESPONSE
+    query_time: !!timestamp 2026-11-02T11:51:00.100Z
+    response_time: !!timestamp 2026-11-02T11:51:00.106Z
+    message_size: 71b
+    socket_family: INET
+    socket_protocol: UDP
+    response_address: "10.255.255.254"
+    response_port: 53
+    query_address: "0.0.0.0"
+    query_port: 0
+    response_message_data:
+      opcode: QUERY
+      status: NOERROR
+      id: 27182
+      flags: qr rd ra
+      QUESTION: 1
+      ANSWER: 1
+      AUTHORITY: 0
+      ADDITIONAL: 1
+      QUESTION_SECTION:
+        - 'www.example.com. IN CNAME'
+      ANSWER_SECTION:
+        - 'www.example.com. 60 IN CNAME Edge.Example.COM.'

@@ -1,0 +1,10 @@
+# max_age above 24h means long expected UNKNOWN windows; the operator has chosen
+# a coarse resolution and the system says so rather than inventing a state in
+# between (§4.3, §5.4.4, §8.3.1).
+monitors:
+  - id: weekly-audit
+    type: http
+    url: https://example.com/audit
+    interval: 1h
+    timeout: 10s
+    max_age: 25h

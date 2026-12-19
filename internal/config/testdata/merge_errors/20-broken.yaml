@@ -1,0 +1,6 @@
+# Second file of the directory error fixture: the error is here, and the
+# diagnostic must be attributed here rather than to the first file.
+groups:
+  - id: web
+    policy: all
+    members: [api, ghost]

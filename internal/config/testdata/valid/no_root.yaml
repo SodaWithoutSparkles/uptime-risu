@@ -1,0 +1,28 @@
+# §4.3: a resolved graph with no root is not an error, and the loader must not
+# add a root requirement of its own. This fixture pins that: two disconnected
+# components, a monitor that belongs to no group, and a group that belongs to no
+# group are all accepted. Cycle detection, not a root rule, is what makes the
+# no-root case unreachable (§6.1).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: db-cluster
+    policy: all
+    members: [db-a, db-b]
+
+  - id: nested
+    policy: all
+    members: [db-cluster]

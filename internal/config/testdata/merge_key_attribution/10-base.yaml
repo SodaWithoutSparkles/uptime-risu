@@ -1,0 +1,8 @@
+# Base file of the merge-key attribution fixture. The timezone here is valid:
+# the overlay replaces it through a YAML merge key, so the invalid value is in
+# 20-overlay.yaml and the diagnostic must name that file, not this one. The
+# overlay sets public_url to null, which keeps this file's value in effect, so
+# the diagnostic about it must name this file.
+risu:
+  timezone: UTC
+  public_url: "ftp://example.com"

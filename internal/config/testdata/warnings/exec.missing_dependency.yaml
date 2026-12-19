@@ -1,0 +1,7 @@
+# A configured executable that is not present in PATH. This is environmental,
+# not structural: the configuration applies and the monitor goes DOWN with
+# result_class config_error at run time (§4.2, §5.3).
+monitors:
+  - id: nag
+    type: script
+    command: /opt/risu/checks/nag.sh

@@ -1,0 +1,20 @@
+# Weights are positive integers (§6.2).
+monitors:
+  - id: db-a
+    type: tcp
+    target: 127.0.0.1
+    port: 1
+
+  - id: db-b
+    type: tcp
+    target: 127.0.0.1
+    port: 2
+
+groups:
+  - id: weighted-a
+    policy: weighted
+    quorum_threshold: 1
+    members: [db-a, db-b]
+    weights:
+      db-a: 0
+      db-b: 1

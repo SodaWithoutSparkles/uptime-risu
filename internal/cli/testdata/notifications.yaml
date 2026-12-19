@@ -1,0 +1,40 @@
+# A clean configuration that declares notification destinations, so
+# `risu config validate` can report the documented "K notification routes" count
+# (§9.2, cli.md). Both destinations are webhooks, which have no host
+# dependencies: a script destination would add exec.missing_dependency on a host
+# that does not ship the executable (§4.2).
+risu:
+  name: edge-1
+  concurrency: 16
+  script_concurrency: 8
+
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+
+  - id: db
+    type: tcp
+    target: 10.0.0.9
+    port: 5432
+
+groups:
+  - id: web-stack
+    policy: all
+    members: [api, db]
+
+notifications:
+  coalesce_window: 5s
+  destinations:
+    - id: pager
+      type: webhook
+      url: https://hooks.example.com/{{.ResourceID}}
+      headers:
+        X-Event: "{{.Event}}"
+      body: '{"event":"{{.Event}}","resource":"{{.ResourceID}}"}'
+      resources: [api, web-stack]
+      events: [opened, resolved]
+
+    - id: audit
+      type: webhook
+      url: https://audit.example.com/events

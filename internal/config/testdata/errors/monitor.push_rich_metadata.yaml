@@ -1,0 +1,10 @@
+# push.extract replaces rich_metadata for push monitors; declaring both is
+# contradictory. A type-specific extractor is used here because json on a push
+# monitor is reported by the generic type rule instead.
+monitors:
+  - id: heartbeat
+    type: push
+    interval: 1h
+    rich_metadata: tls
+    push:
+      token: push-token-0123456789abcdef0123456789

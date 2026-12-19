@@ -1,0 +1,23 @@
+# Access tokens. Grants can name resources declared in later files: the whole
+# directory is merged before grants are resolved.
+access:
+  public_status: false
+  tokens:
+    - name: admin
+      role: admin
+      token: change-me-admin-0123456789abcdef0123456789abcdef
+
+    - name: dashboard
+      role: viewer
+      token: change-me-dashboard-0123456789abcdef0123456789
+      grants:
+        - type: group
+          id: web
+
+    - name: status-page
+      role: status-only
+      token: change-me-status-0123456789abcdef0123456789ab
+      grants:
+        - type: resource
+          kind: monitor
+          id: example-web

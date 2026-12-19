@@ -1,0 +1,6 @@
+# A server is one resolver argument and may not contain whitespace (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    target: example.com
+    server: "a b"

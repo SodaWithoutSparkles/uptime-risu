@@ -1,0 +1,6 @@
+# `smtp` is not a supported monitor type. Supported types are http, tcp, icmp,
+# dns, tls, script and push (§5.2).
+monitors:
+  - id: resolver
+    type: smtp
+    target: 1.1.1.1

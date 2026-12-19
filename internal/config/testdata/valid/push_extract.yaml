@@ -1,0 +1,21 @@
+# The three push.extract spellings: absent and [] both record nothing, and
+# ["*"] explicitly captures every extra. The Go test asserts all three resolved
+# shapes; this fixture exists so the YAML forms are exercised together.
+monitors:
+  - id: push-absent
+    type: push
+    interval: 1h
+    push:
+      token: push-token-absent-0123456789abcdef
+  - id: push-empty
+    type: push
+    interval: 1h
+    push:
+      token: push-token-empty-0123456789abcdef0
+      extract: []
+  - id: push-all
+    type: push
+    interval: 1h
+    push:
+      token: push-token-all-0123456789abcdef012
+      extract: ["*"]

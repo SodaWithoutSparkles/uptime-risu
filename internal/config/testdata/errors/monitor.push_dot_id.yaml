@@ -1,0 +1,8 @@
+# "." and ".." match the URL-safe class but ServeMux canonicalises dot segments
+# before routing, so no heartbeat could reach a monitor with that id.
+monitors:
+  - id: ".."
+    type: push
+    interval: 1h
+    push:
+      token: push-token-0123456789abcdef0123456789

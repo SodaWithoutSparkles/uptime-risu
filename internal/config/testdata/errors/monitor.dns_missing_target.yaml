@@ -1,0 +1,5 @@
+# A dns monitor requires target: it is the name to resolve (§5.2).
+monitors:
+  - id: resolver
+    type: dns
+    record_type: A

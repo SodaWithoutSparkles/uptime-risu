@@ -1,0 +1,6 @@
+# A structurally malformed single document (an unterminated flow sequence).
+# It must be reported as a YAML syntax error, not as a second document.
+monitors:
+  - id: api
+    type: http
+    url: [unterminated

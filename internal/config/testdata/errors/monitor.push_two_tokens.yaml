@@ -1,0 +1,8 @@
+# Exactly one token source is allowed; two make the credential ambiguous.
+monitors:
+  - id: heartbeat
+    type: push
+    interval: 1h
+    push:
+      token: push-token-0123456789abcdef0123456789
+      token_env: HEARTBEAT_PUSH_TOKEN

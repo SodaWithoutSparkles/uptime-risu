@@ -1,0 +1,7 @@
+# A header name must be a non-empty RFC 7230 token (§5.2).
+monitors:
+  - id: api
+    type: http
+    url: https://example.com/healthz
+    headers:
+      "X Bad": ok
