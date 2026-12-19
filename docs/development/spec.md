@@ -1,5 +1,5 @@
 ---
-version: 0.3.0
+version: 0.4.0-alpha.1
 date: 2026-10-17
 status: Draft
 supersedes: reference/chat.md (v0.1, untracked)

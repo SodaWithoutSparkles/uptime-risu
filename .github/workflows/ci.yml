@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test release scripts
+        run: python3 -m unittest discover -s scripts
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

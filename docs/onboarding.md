@@ -1,8 +1,8 @@
 ---
-version: 0.3.0
+version: 0.4.0-alpha.1
 ---
 
-# uptime-risu beta onboarding
+# uptime-risu alpha onboarding
 
 risu is an uptime monitor for one host. One `risud` process runs the checks, keeps state in SQLite, and serves the API and panel. The `risu` CLI validates the configuration, probes targets, and takes backups.
 
@@ -16,16 +16,21 @@ Docs map: [docs/README.md](README.md).
 
 ### Option A — download a release binary
 
-Release assets are static Linux binaries for `amd64` and `arm64`. They are not tarballs. For an ARM host, replace `amd64` with `arm64` in each URL.
+Choose an alpha tag from [GitHub Releases](https://github.com/sodawithoutsparkles/uptime-risu/releases).
+The commands below use the first public alpha on Linux `amd64`. Substitute
+your chosen tag and use `arm64` for 64-bit ARM. Verify that all three files
+report `OK` before running them.
 
 ```console
 $ mkdir -p ~/risu/bin
 $ cd ~/risu/bin
-$ curl -fLO https://github.com/sodawithoutsparkles/uptime-risu/releases/latest/download/risud-linux-amd64
-$ curl -fLO https://github.com/sodawithoutsparkles/uptime-risu/releases/latest/download/risu-linux-amd64
-$ curl -fLO https://github.com/sodawithoutsparkles/uptime-risu/releases/latest/download/risuc-linux-amd64
-$ chmod +x risud-linux-amd64 risu-linux-amd64 risuc-linux-amd64
-$ mv risud-linux-amd64 risud && mv risu-linux-amd64 risu && mv risuc-linux-amd64 risuc
+$ tag=v0.4.0-alpha.1
+$ arch=amd64
+$ url="https://github.com/sodawithoutsparkles/uptime-risu/releases/download/$tag"
+$ curl -fLO "$url/SHA256SUMS"
+$ for tool in risud risu risuc; do curl -fLO "$url/$tool-linux-$arch" || break; done
+$ sha256sum --check --ignore-missing SHA256SUMS
+$ for tool in risud risu risuc; do install -m 0755 "$tool-linux-$arch" "$tool"; done
 ```
 
 ### Option B — build locally
@@ -56,12 +61,12 @@ v{version.txt} - {short-commit}[-dirty][ [nightly]]
 
 ```console
 $ ~/risu/bin/risud -version
-risud v0.3.0 - 1a2b3c4
+risud v0.4.0-alpha.1 - 1a2b3c4
 $ ~/risu/bin/risu version
-risu v0.3.0 - 1a2b3c4
+risu v0.4.0-alpha.1 - 1a2b3c4
 ```
 
-A plain `go build` has no commit stamp. It prints `v0.3.0` only.
+A plain `go build` has no commit stamp. It prints `v0.4.0-alpha.1` only.
 
 ---
 
@@ -74,11 +79,13 @@ $ mkdir -p ~/risu/data ~/risu/backups
 $ cd ~/risu
 ```
 
-Create `risu.yaml` with this content. The file is complete and valid.
+Create `risu.yaml` with permissions `0600`. Replace each sample token below with
+a different random value before starting the daemon. Run `openssl rand -hex 32`
+once per token and save the values privately.
 
 ```yaml
 risu:
-  name: beta-probe
+  name: alpha-probe
   listen: 127.0.0.1:8080
   data_dir: ./data
 
@@ -209,7 +216,7 @@ A missing or refused socket is `unreachable`. A permission failure is `config_er
 The push endpoint is `GET|POST /api/v1/push/{id}`. Use the monitor `id` and the `push.token` value, not an access token.
 
 ```console
-$ export PUSH_TOKEN=0123456789abcdef0123456789abcdef
+$ read -rs -p "Push token: " PUSH_TOKEN
 $ curl -fsS -H "Authorization: Bearer $PUSH_TOKEN" \
     http://127.0.0.1:8080/api/v1/push/backup-heartbeat
 OK
@@ -340,7 +347,7 @@ The four roles are permission presets:
 
 A non-admin token needs at least one grant. A `group` grant covers the group and every descendant. A `resource` grant covers exactly one monitor or group.
 
-For the first beta, use one `admin` token for operations and one `viewer` token for the panel. Keep the `admin` token out of the browser. Use `status-only` for external checks that only need the current state.
+Use one `admin` token for operations and one `viewer` token for the panel. Keep the `admin` token out of the browser. Use `status-only` for external checks that only need the current state.
 
 ---
 
@@ -366,7 +373,7 @@ Open the panel at `http://127.0.0.1:8080/`. Enter the `viewer` token on the sign
 
 ## 5. Hosted panel
 
-The workflow `.github/workflows/panel-deploy.yml` publishes the panel to GitHub Pages. One static build can talk to any daemon.
+The optional workflow `.github/workflows/panel-deploy.yml` publishes the panel to GitHub Pages when configured in [deployment](deployment.md#hosted-panel). One static build can talk to any daemon.
 
 1. Open the published Pages URL.
 2. Enter the daemon URL in the **probe URL** field. Use the full origin, for example `https://status.example.com`.

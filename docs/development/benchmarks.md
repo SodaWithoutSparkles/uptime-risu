@@ -1,5 +1,5 @@
 ---
-version: 0.3.0
+version: 0.4.0-alpha.1
 ---
 
 # Benchmarks — Phase 7 §14.3 resource evidence

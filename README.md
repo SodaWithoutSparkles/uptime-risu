@@ -1,77 +1,129 @@
 # uptime-risu
 
-A lightweight, self-hosted uptime monitor for one host. `risud` runs the checks,
-stores state in SQLite, evaluates hierarchical groups, sends notifications, and
-serves the API and a static panel. `risu` is the operator CLI; `risuc` is the
-read-only client for scripts and cron.
+Self-hosted uptime monitoring for a small Linux server. One daemon runs your
+checks, stores history in SQLite, sends alerts, and serves a live dashboard.
+You can see how long a service was available **and how much of that time
+you actually observed**.
 
-## Documentation
+[Quick start](#quick-start) · [Alpha builds](https://github.com/sodawithoutsparkles/uptime-risu/releases) · [Documentation](docs/README.md) · [Report a bug](https://github.com/sodawithoutsparkles/uptime-risu/issues/new/choose)
 
-- [Documentation map](docs/README.md) — entry points by goal.
-- [Onboarding](docs/onboarding.md) — guided first run.
-- [Deployment](docs/deployment.md) — systemd, reverse proxy, retention, backup.
-- [Configuration](docs/config.md) and [monitors](docs/monitor.md) — every key and type.
-- [CLI reference](docs/development/cli.md) — commands, flags, exit codes.
-- [HTTP API](docs/api.md) — routes, permissions, projections.
-- [Specification](docs/development/spec.md) — normative behavior.
+> [!WARNING]
+> **Public alpha.** Configuration, database schemas, and APIs may change.
+> [Back up your database](docs/deployment.md#backup-and-restore) before
+> upgrading and keep independent monitoring for critical services.
 
-## Install
+![The embedded dashboard shows two outages, 24-hour coverage, and recent latency for a checkout service.](docs/images/monitor.png)
 
-Release builds are static Linux binaries for `amd64` and `arm64`. To build from
-source:
+*The screenshots use a local demo with synthetic service history.*
 
-```console
-$ npm ci --prefix panel
-$ make panel
-$ make build
-  build bin/risud
-  build bin/risu
-  build bin/risuc
-```
+## What you can monitor
 
-Build the panel with Node.js 24 before compiling Go from a fresh checkout.
-GitHub Releases include it in `risud` and as a standalone `risu-panel.tar.gz`.
+- **Services and scheduled jobs.** Check HTTP responses, TCP connections,
+  TLS certificates, DNS answers, ICMP reachability, and local scripts.
+  Send a [heartbeat](docs/monitor/push.md) from a backup job to catch a missed run.
+- **Groups of dependencies.** Combine checks with `all`, `any`, quorum, or
+  weighted policies. The dashboard explains which rule determined the verdict.
+- **Incidents.** Deliver alerts and recoveries through webhooks or scripts.
+  [Roll up child alerts](docs/config/notifications.md) during a parent incident
+  or set a silence for planned maintenance.
+- **Public status.** Publish selected resources on an optional status page.
+  Control dashboard and API access with [scoped tokens](docs/config/access.md).
+
+<details>
+<summary>See why a three-region API reports degraded service</summary>
+
+This group requires three healthy regions for full availability. Two remain
+online, so the group meets its degraded floor while North is down.
+
+![The API group shows East and West up, North down, and a degraded verdict with two of three members available.](docs/images/group.png)
+
+</details>
 
 ## Quick start
 
-Create a configuration file; [onboarding §2](docs/onboarding.md#2-first-configuration)
-has a complete example. Then validate it and start the daemon:
+On Linux, download `risud-linux-amd64` or `risud-linux-arm64` from
+[Releases](https://github.com/sodawithoutsparkles/uptime-risu/releases).
+Rename it to `risud` and run `chmod +x risud`. The dashboard is embedded.
 
-```console
-$ ./bin/risu config validate --config ./risu.yaml
-$ ./bin/risud -config ./risu.yaml -data ./data -log-level info
+<details>
+<summary>Build from source instead</summary>
+
+From the repository root, use Go 1.27.5 or later, Node.js 24, npm, and Make.
+
+```sh
+npm ci --prefix panel
+make panel
+make build
+cd bin
 ```
 
-Open the panel at `http://127.0.0.1:8080/` and sign in with a configured token.
-The daemon binds loopback by default; put a TLS reverse proxy in front of it for
-remote access ([deployment](docs/deployment.md#reverse-proxy-and-tls)).
+</details>
 
-## CLI
+From the directory containing `risud`, run this local demo with Bash and
+OpenSSL. It creates a private temporary directory and checks the dashboard
+every 30 seconds. All traffic stays on loopback.
 
-```console
-$ ./bin/risuc summary                 # one-line counts
-$ ./bin/risuc status --tree           # nested group tree
-$ ./bin/risuc uptime ID               # availability and coverage
-$ ./bin/risu probe --only 'web-*'     # live checks without side effects
-$ ./bin/risu backup --output /var/backups/risu.db
+```bash
+(
+  set -eu
+  umask 077
+  demo=$(mktemp -d)
+  openssl rand -hex 32 > "$demo/token"
+  cat > "$demo/risu.yaml" <<YAML
+risu:
+  name: local-demo
+  listen: 127.0.0.1:8080
+monitors:
+  - id: dashboard
+    type: http
+    url: http://127.0.0.1:8080/
+    allow_private: true
+    follow_redirects: false
+    interval: 30s
+access:
+  tokens:
+    - name: local
+      role: admin
+      token_file: "$demo/token"
+YAML
+  printf 'Demo directory: %s\nSign-in token: ' "$demo"
+  cat "$demo/token"
+  ./risud -config "$demo/risu.yaml" -data "$demo/data"
+)
 ```
 
-`risu` and `risuc` read a daemon URL and token from `--url`/`--token`,
-`$RISU_URL`/`$RISU_TOKEN`, then `~/.config/risu/client.toml`.
-See the [CLI reference](docs/development/cli.md).
+Open [127.0.0.1:8080](http://127.0.0.1:8080/), leave the probe URL blank,
+and paste the sign-in token from your terminal. Keep the token private.
+Select **dashboard** to see the first checks. Press Ctrl+C to stop the demo.
 
-## API
+For a persistent setup, [add your own monitors](docs/onboarding.md#2-first-configuration),
+[install a systemd service](docs/deployment.md#systemd-unit), and
+[configure TLS](docs/deployment.md#reverse-proxy-and-tls) before exposing the
+dashboard remotely. A self-check cannot alert you if the host itself stops.
+Run a [dead-man's switch](docs/deployment.md#dead-mans-switch) on another host.
 
-The daemon serves `GET /api/v1/state`, SSE at `GET /api/v1/events`, history and
-incident routes, and the anonymous public-status route. Push monitors ingest
-heartbeats at `GET/POST /api/v1/push/{id}`. See [API](docs/api.md).
+## Resource use
 
-## Security
+In a 5½-minute test on a 1-vCPU Linux VPS with 1.5 GB RAM, the daemon peaked
+at **25.8 MiB of resident memory**. It ran 11 TCP checks every five minutes
+and accepted one push monitor's heartbeats. This short run covered two
+scheduled rounds and a restart. For larger workloads and the effects of
+retention, see the [benchmark methodology](docs/development/benchmarks.md).
 
-Report vulnerabilities through GitHub private vulnerability reporting; see
-[SECURITY.md](SECURITY.md).
+## Tools and documentation
 
-## License
+| Tool | Purpose |
+| --- | --- |
+| `risud` | Run the probe, dashboard, and [HTTP API](docs/api.md) with live events. |
+| `risu` | Validate YAML, run one-off checks, manage incidents, and take backups. |
+| `risuc` | Query status, availability, and coverage from scripts or cron. |
 
-uptime-risu is licensed under the [Apache License 2.0](LICENSE). See
-[NOTICE](NOTICE) for the authors’ attribution request.
+[Configuration](docs/config.md) · [Monitor types](docs/monitor.md) · [Group policies](docs/config/groups.md) · [CLI reference](docs/development/cli.md) · [Specification](docs/development/spec.md)
+
+## Feedback and credits
+
+[Contributions](CONTRIBUTING.md) and alpha test reports are welcome.
+Report suspected vulnerabilities privately using the [security policy](SECURITY.md).
+
+Built by the [uptime-risu contributors](CONTRIBUTORS.md) and licensed under
+[Apache 2.0](LICENSE). See [NOTICE](NOTICE) for the authors’ attribution request.

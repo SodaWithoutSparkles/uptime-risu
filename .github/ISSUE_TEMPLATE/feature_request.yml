@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement to uptime-risu.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples and keep credentials and infrastructure details private.
+        Report suspected vulnerabilities through the [security policy](https://github.com/sodawithoutsparkles/uptime-risu/security/policy).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the monitoring task and where the current behavior gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good outcome look like?
+      description: A small example of the desired result helps us evaluate the change.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives
+      description: What have you tried, and what trade-offs matter for your setup?
