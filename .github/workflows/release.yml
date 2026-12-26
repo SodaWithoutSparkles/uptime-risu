@@ -116,18 +116,24 @@ jobs:
             git cliff --unreleased --tag "$NEXT" > "$RUNNER_TEMP/notes.md"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         if: steps.version.outputs.release == 'true'
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: panel/package-lock.json
+          bun-version: "1.3.14"
+
+      - uses: actions/cache@v4
+        if: steps.version.outputs.release == 'true'
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('panel/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: build and package panel
         if: steps.version.outputs.release == 'true'
         run: |
           set -euo pipefail
-          npm ci --prefix panel
+          bun install --frozen-lockfile --cwd panel
           make panel
           tar -czf "$RUNNER_TEMP/risu-panel.tar.gz" LICENSE NOTICE -C panel/dist .
 

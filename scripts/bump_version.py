@@ -10,15 +10,15 @@ Usage:
 
 VERSION is `MAJOR.MINOR.PATCH`, with or without a leading `v`, optionally
 followed by `-(alpha|beta|rc).N` -- the same tag set as `cliff.toml`'s
-`tag_pattern`. MAJOR, MINOR and PATCH have no leading zeros
-(`0`, or `1`-`9` then digits), so `0.3.0`, `v1.2.3` and `1.0.0-rc.1` are valid
-but `01.2.3`, `1.2.03` and `1.2.3-extra` are not; the prerelease counter is
-any run of digits, so `1.2.3-rc.01` is accepted too.
+`tag_pattern` and `scripts/alpha_tag.py`'s `RELEASE`. MAJOR, MINOR, PATCH, and
+the prerelease counter `N` have no leading zeros (`0`, or `1`-`9` then digits
+for the core version; `1`-`9` then digits for `N`), so `0.3.0`, `v1.2.3`, and
+`1.0.0-rc.1` are valid while `01.2.3`, `1.2.03`, `1.2.3-alpha.0`,
+`1.2.3-rc.01`, and `1.2.3-extra` are not.
 
 Targets rewritten (and nothing else):
     version.txt              the whole file, exactly "<version>\\n"
     panel/package.json       the single top-level "version" entry
-    panel/package-lock.json  lockfile and root package versions
     internal/cli/cli.go      `Version = "..."` in the build-info var block
     docs/**/*.md             the `version:` line of an existing front matter
 
@@ -29,18 +29,16 @@ state, so the script fails before writing anything rather than skipping.
 """
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
 
 # MAJOR.MINOR.PATCH with an optional -(alpha|beta|rc).N prerelease; major,
-# minor and patch have no leading zeros, the prerelease counter is any digits.
-# Same set as cliff.toml's tag_pattern, minus the leading "v", which is
-# stripped before matching.
+# minor and patch have no leading zeros, and N starts at 1 with no leading
+# zeros. Matches cliff.toml's tag_pattern and scripts/alpha_tag.py's RELEASE.
 SEMVER = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
-    r"(-(alpha|beta|rc)\.[0-9]+)?"
+    r"(-(alpha|beta|rc)\.[1-9][0-9]*)?"
 )
 
 # Top-level "version": "..." entry of panel/package.json. Leading whitespace is
@@ -112,25 +110,6 @@ def plan_package_json(root, version):
         + text[end:]
     )
     return Edit(path, root, match.group(2), text, new_text)
-
-
-def plan_package_lock(root, version):
-    path = root / "panel" / "package-lock.json"
-    text = read_text(path)
-    try:
-        lock = json.loads(text)
-        previous = lock["version"]
-        if lock["packages"][""]["version"] != previous:
-            raise RepoStateError("panel/package-lock.json: inconsistent root versions")
-        lock["version"] = lock["packages"][""]["version"] = version
-    except (KeyError, TypeError, ValueError) as exc:
-        raise RepoStateError("panel/package-lock.json: invalid npm lockfile") from exc
-    # npm writes two-space JSON. Avoid unrelated formatting changes by replacing
-    # only the two version strings and checking the resulting object.
-    updated = text.replace(f'"version": "{previous}"', f'"version": "{version}"', 2)
-    if json.loads(updated) != lock:
-        raise RepoStateError("panel/package-lock.json: cannot locate both root versions")
-    return Edit(path, root, previous, text, updated)
 
 
 def plan_cli_go(root, version):
@@ -213,7 +192,6 @@ def collect_edits(root, version):
     edits = [
         plan_version_txt(root, version),
         plan_package_json(root, version),
-        plan_package_lock(root, version),
         plan_cli_go(root, version),
     ]
     edits.extend(plan_docs(root, version))

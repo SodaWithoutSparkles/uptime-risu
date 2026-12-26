@@ -48,10 +48,10 @@ Rename it to `risud` and run `chmod +x risud`. The dashboard is embedded.
 <details>
 <summary>Build from source instead</summary>
 
-From the repository root, use Go 1.27.5 or later, Node.js 24, npm, and Make.
+From the repository root, use Go 1.27.5 or later, Bun 1.3.14 or later, and Make.
 
 ```sh
-npm ci --prefix panel
+bun install --frozen-lockfile --cwd panel
 make panel
 make build
 cd bin

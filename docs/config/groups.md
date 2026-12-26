@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.2
+version: 0.4.0-alpha.3
 ---
 
 [Docs map](../README.md) → [Configuration](../config.md) → groups
@@ -14,7 +14,7 @@ rules are in [§6.2](../development/spec.md#62-group-policies).
 
 | Key | Type | Default | Required | Reload | Impact |
 |---|---|---|---|---|---|
-| `id` | string | none | Required | Yes | Stable identity. Must be unique and must not reuse a monitor id. |
+| `id` | string | none | Required | Yes | Stable identity. Must be unique, must not reuse a monitor id, and must not be `history`. |
 | `policy` | string | none | Required | Yes | `all`, `any`, `quorum` or `weighted`. |
 | `enabled` | boolean | `true` | Optional | Yes | A disabled group is excluded from its parents' evaluation. |
 | `published` | boolean | `false` | Optional | Yes | Eligible for the public status view when `access.public_status` is `true`. Presentation only. |
@@ -58,8 +58,8 @@ floor `1` but `UNKNOWN` at floor `2`.
 
 ## Structural errors
 
-- A duplicate group id, or a group id that equals a monitor id
-  (`group.duplicate_id`).
+- A duplicate group id, a group id that equals a monitor id
+  (`group.duplicate_id`), or the reserved id `history` (`config.invalid_value`).
 - An unknown member reference, or a member listed twice in one group.
 - A membership cycle.
 - A group with no enabled members.

@@ -22,12 +22,12 @@ raw logs private.
 
 ## Build and test
 
-Use Linux, Git, Make, Go as specified in [go.mod](go.mod), and Node.js 24
-with npm. From your clone, start a branch from `dev`.
+Use Linux, Git, Make, Go as specified in [go.mod](go.mod), and Bun 1.3.14 or
+later. From your clone, start a branch from `dev`.
 
 ```sh
 git switch -c fix/my-change origin/dev
-npm ci --prefix panel
+bun install --frozen-lockfile --cwd panel
 make panel
 make build
 ```
@@ -40,7 +40,7 @@ Run the checks relevant to your changes. The [CI workflow](.github/workflows/ci.
 lists the full set, including race checks.
 
 ```sh
-npm test --prefix panel
+bun run --cwd panel test
 gofmt -l ./cmd ./internal ./panel
 go vet ./...
 go test -count=1 ./...

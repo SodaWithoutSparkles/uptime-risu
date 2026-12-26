@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.2
+version: 0.4.0-alpha.3
 ---
 
 # Routes
@@ -11,6 +11,7 @@ version: 0.4.0-alpha.2
 | Method | Path | Permission(s) | Notes |
 |---|---|---|---|
 | `GET` | `/api/v1/status` | None (anonymous) | Public view. Published resources only. `404` when `access.public_status` is false. |
+| `GET` | `/api/v1/status/history` | None (anonymous) | Cached bulk public intervals. See [history](history.md#bulk-public-variant). |
 | `GET` | `/api/v1/status/{id}` | None (anonymous) | Public detail of one published resource. See [Public resource detail](#public-resource-detail). |
 | `GET` | `/api/v1/status/{id}/history` | None (anonymous) | Public availability. See [history](history.md#anonymous-public-variant). |
 | `GET` | `/api/v1/status/{id}/incidents` | None (anonymous) | Public incident listing. `limit` defaults to 50 and is capped at 200. |
@@ -74,6 +75,8 @@ available. An explicit `0` is the strict setting. `available_weight`, `unknown_w
 | Group | `id`, `name`, `state`, `children`, `withheld_children` |
 
 ### Public resource detail
+
+`GET /api/v1/status/history` returns cached availability intervals for published resources in one call. See [history](history.md#bulk-public-variant). It intentionally includes `interval_ms` for published monitors so status pages can size bars, while `GET /api/v1/status` and `GET /api/v1/status/{id}/history` omit scheduling fields. Because this route sits beside `/api/v1/status/{id}`, the resource id `history` is reserved.
 
 `GET /api/v1/status/{id}`, `GET /api/v1/status/{id}/history` and `GET /api/v1/status/{id}/incidents` expose one published resource. They are anonymous and outside the permission system. No token is needed, and a token that is invalid, status-only or holds no permissions changes nothing.
 

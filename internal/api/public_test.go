@@ -1364,4 +1364,76 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 			t.Errorf("provider calls after mid-flight SetConfig = %d, want 2", got)
 		}
 	})
+
+	t.Run("leader cancel does not fail coalesced waiter", func(t *testing.T) {
+		release := make(chan struct{})
+		entered := make(chan struct{}, 4)
+		h := publicHistoryFixture()
+		h.holdLastBefore = release
+		h.lastBeforeEntered = entered
+
+		provider := &fakeProvider{snap: phase6Snapshot()}
+		res := phase6Resolver()
+		srv := New(Deps{
+			Provider:      provider,
+			Authorizer:    res,
+			Authenticator: res,
+			Access:        res,
+			PublicStatus:  true,
+			History:       h,
+			Config:        &config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 30 * time.Second}},
+			Log:           discardLogger(),
+		})
+		srv.now = func() time.Time { return phase6Base }
+
+		leaderCtx, cancelLeader := context.WithCancel(context.Background())
+		leaderDone := make(chan struct{})
+		go func() {
+			defer close(leaderDone)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil).WithContext(leaderCtx)
+			srv.Handler().ServeHTTP(rec, req)
+		}()
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("leader never reached history read")
+		}
+
+		waiterCode := make(chan int, 1)
+		go func() {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil)
+			srv.Handler().ServeHTTP(rec, req)
+			waiterCode <- rec.Code
+		}()
+		time.Sleep(20 * time.Millisecond)
+		cancelLeader()
+
+		select {
+		case <-leaderDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("canceled leader did not return")
+		}
+		close(release)
+
+		select {
+		case code := <-waiterCode:
+			if code != http.StatusOK {
+				t.Fatalf("waiter after leader cancel = %d, want 200", code)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("waiter did not finish after release")
+		}
+		if got := srv.publicHistoryInflight.Load(); got != 0 {
+			t.Errorf("in-flight history slots = %d, want 0", got)
+		}
+		// Follow-up request should hit the cached entry populated by the detached build.
+		if st, _, _ := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=1h", "", ""); st != http.StatusOK {
+			t.Fatalf("follow-up request = %d, want 200", st)
+		}
+		if got := provider.callsMade(); got != 1 {
+			t.Errorf("provider calls = %d, want 1", got)
+		}
+	})
 }

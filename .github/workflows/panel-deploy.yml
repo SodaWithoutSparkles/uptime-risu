@@ -31,16 +31,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: panel/package-lock.json
+          bun-version: "1.3.14"
 
-      - run: cd panel && npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('panel/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - run: cd panel && bun install --frozen-lockfile
 
       - name: build
-        run: cd panel && ./node_modules/.bin/vite build
+        run: bun run --bun --cwd panel build
 
       - uses: actions/configure-pages@v5
 

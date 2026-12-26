@@ -22,6 +22,10 @@ import (
 	"github.com/sodawithoutsparkles/uptime-risu/internal/netguard"
 )
 
+// reservedResourceIDHistory collides with GET /api/v1/status/history, which
+// Go's ServeMux routes before GET /api/v1/status/{id}.
+const reservedResourceIDHistory = "history"
+
 // resolveMonitors resolves every monitor definition, reports duplicate ids, and
 // indexes the survivors by stable id (§4.4).
 //
@@ -77,6 +81,9 @@ func (l *loader) resolveMonitor(rm *rawMonitor, i int) *Monitor {
 	if m.ID == "" {
 		l.errAt(ErrInvalidValue, ref(rm.src, path+".id", "", "id"),
 			"monitor id is required: it is the stable identity that history, membership and incidents refer to, independent of the display name (§4.4)")
+	} else if m.ID == reservedResourceIDHistory {
+		l.errAt(ErrInvalidValue, ref(rm.src, path+".id", m.ID, "id"),
+			"monitor id %q is reserved: it conflicts with GET /api/v1/status/history", m.ID)
 	}
 	if m.Name == "" {
 		// §5.1 lists a display name for every monitor; an omitted one falls back

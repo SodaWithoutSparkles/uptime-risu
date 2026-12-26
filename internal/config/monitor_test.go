@@ -179,3 +179,36 @@ func TestHTTPHeadersHostAndCanonicalDuplicates(t *testing.T) {
 		}
 	})
 }
+
+func TestReservedHistoryResourceID(t *testing.T) {
+	cases := []struct {
+		name     string
+		src      string
+		wantPath string
+	}{
+		{
+			name:     "monitor",
+			src:      "monitors:\n  - id: history\n    type: http\n    url: https://example.com\n",
+			wantPath: "monitors[0].id",
+		},
+		{
+			name:     "group",
+			src:      "monitors:\n  - id: web\n    type: http\n    url: https://example.com\ngroups:\n  - id: history\n    policy: all\n    members: [web]\n",
+			wantPath: "groups[0].id",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, diags := loadString(t, tc.src)
+			if cfg != nil {
+				t.Fatal("expected nil Config for reserved id history")
+			}
+			if got := errorIDs(diags); len(got) != 1 || got[0] != ErrInvalidValue {
+				t.Fatalf("error ids = %v, want [%s] (%v)", got, ErrInvalidValue, messages(diags.Errors))
+			}
+			if diags.Errors[0].Path != tc.wantPath {
+				t.Errorf("path = %q, want %q", diags.Errors[0].Path, tc.wantPath)
+			}
+		})
+	}
+}

@@ -1158,6 +1158,11 @@ func TestLatenessLogIsProportional(t *testing.T) {
 
 		h.waitFor("the first check", func() bool { return h.monitorState("web") == model.StateUp })
 		first := h.nextCheckAt("web")
+		// Wait until the scheduler registers the timer for first; advancing
+		// between nextWake and clk.After would schedule the timer past the jump.
+		h.waitFor("the next check timer", func() bool {
+			return !h.isRunning("web") && h.clk.HasTimerAt(first)
+		})
 
 		// Nudge the clock a few microseconds past the slot: ordinary jitter.
 		const tiny = 5 * time.Microsecond
@@ -1190,6 +1195,9 @@ func TestLatenessLogIsProportional(t *testing.T) {
 
 		h.waitFor("the first check", func() bool { return h.monitorState("web") == model.StateUp })
 		first := h.nextCheckAt("web")
+		h.waitFor("the next check timer", func() bool {
+			return !h.isRunning("web") && h.clk.HasTimerAt(first)
+		})
 
 		// interval/4 = 7.5s for the 30s fixture interval; 8s is past it.
 		const late = 8 * time.Second

@@ -106,6 +106,9 @@ func (l *loader) resolveGroup(rg *rawGroup, i int, idx nodeIndex, monitors map[s
 	if g.ID == "" {
 		l.errAt(ErrInvalidValue, ref(rg.src, path+".id", "", "id"),
 			"group id is required: it is the stable identity that history, membership and incidents refer to (§4.4)")
+	} else if g.ID == reservedResourceIDHistory {
+		l.errAt(ErrInvalidValue, ref(rg.src, path+".id", g.ID, "id"),
+			"group id %q is reserved: it conflicts with GET /api/v1/status/history", g.ID)
 	}
 
 	switch g.Policy {

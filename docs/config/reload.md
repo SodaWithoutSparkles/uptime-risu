@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.2
+version: 0.4.0-alpha.3
 ---
 
 [Docs map](../README.md) → [Configuration](../config.md) → reload
@@ -25,7 +25,7 @@ configuration keeps running, and no part of the new configuration applies.
 | `defaults.*` | Yes | Semantic. Monitors that inherit a changed value are rescheduled. |
 | `warnings.suppressed` | Yes | Applies to the new load result. |
 | `notifications.*` | Yes | Manager and dispatcher are rebuilt. |
-| `access.*` | Yes | Authorization resolver is rebuilt. |
+| `access.*` | Yes | Authorization resolver is rebuilt and the bulk public history cache is cleared. |
 | `retention.*` | Yes | Read at the next maintenance cycle. |
 | `monitors[]` | Yes | Semantic, except `name` and `published`. |
 | `groups[]` | Yes | Semantic, except `published`. |
@@ -134,7 +134,7 @@ machine from the state the monitor holds.
 | Add or remove a group | The group graph changes, so the semantic fingerprint changes. | Yes | Semantic bump |
 | A group policy, member, weight or threshold | One group pass runs after the reload. Observers see the new verdict. History is not rewritten. | Yes | Semantic bump |
 | A group `published` | Eligibility for the public status view and `status-only` visibility change. | Yes | No bump |
-| `access.*` | The resolver is rebuilt. The next request and the next SSE heartbeat use it. | Yes | No bump |
+| `access.*` | The resolver is rebuilt and the bulk public history cache is cleared. The next request and the next SSE heartbeat use the new settings. | Yes | No bump |
 | `notifications.*` | The manager and dispatcher are rebuilt. Queued jobs stay durable. | Yes | No bump |
 | `retention.*` except `rollup_bucket` | The next maintenance cycle prunes by the new period. | Yes | No bump |
 | `rollup_bucket` | The next cycle clears the warm tier and rebuilds it at the new width. | Yes | No bump |

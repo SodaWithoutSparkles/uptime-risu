@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.2
+version: 0.4.0-alpha.3
 ---
 
 # API
@@ -15,7 +15,7 @@ Timestamps are UTC, RFC 3339, with second precision. Responses are JSON unless a
 | Topic | Page |
 |---|---|
 | Authentication, roles, grants, revocation | [api/auth.md](api/auth.md) |
-| All 17 routes and their permissions | [api/routes.md](api/routes.md) |
+| All 21 routes and their permissions | [api/routes.md](api/routes.md) |
 | Availability history | [api/history.md](api/history.md) |
 | Event stream (SSE) | [api/sse.md](api/sse.md) |
 | Push heartbeats | [api/push.md](api/push.md) |
