@@ -400,8 +400,8 @@ export function fetchWarnings() {
  * It is the only route served without authentication; 404 means the operator
  * has not enabled the public view, which the UI renders as a neutral state.
  */
-export function fetchPublicStatus() {
-  return requestJSON(`${getApiBase()}/status`)
+export function fetchPublicStatus(signal) {
+  return requestJSON(`${getApiBase()}/status`, { signal })
 }
 
 /**

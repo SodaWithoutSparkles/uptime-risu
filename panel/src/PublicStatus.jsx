@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
-import { getServerLabel, saveConnection } from './api.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { fetchPublicStatus, getServerLabel, saveConnection } from './api.js'
 import { StateBadge } from './Badge.jsx'
+import { pollPublicStatus } from './pollPublicStatus.js'
 import { publicStatusModel } from './publicStatus.js'
 import { hashForSelection } from './router.js'
 
@@ -27,22 +28,32 @@ import { hashForSelection } from './router.js'
  * credential is not the same as "not signed in".
  */
 export default function PublicStatus({
-  view,
   now,
   rejected,
   reason = 'unauthenticated',
   error = '',
   onSignIn,
-  onRefresh,
 }) {
   const [server, setServer] = useState(() => getServerLabel())
   const [token, setToken] = useState('')
   const [serverError, setServerError] = useState('')
+  const [view, setView] = useState({ status: 'loading' })
+  const poll = useRef(null)
+  const connecting = reason !== 'unauthenticated'
+  useEffect(() => {
+    if (connecting) return
+    const active = pollPublicStatus(fetchPublicStatus, setView)
+    poll.current = active
+    return () => {
+      active.stop()
+      poll.current = null
+    }
+  }, [connecting])
+  const onRefresh = () => poll.current?.refresh()
   const model = useMemo(
     () => (view && view.status === 'ready' ? publicStatusModel(view.data, now) : null),
     [view, now],
   )
-  const connecting = reason !== 'unauthenticated'
 
   const submit = (event) => {
     event.preventDefault()
@@ -153,6 +164,13 @@ export default function PublicStatus({
                   retry
                 </button>
               </section>
+            ) : null}
+
+            {model && view.error ? (
+              <p role="status" className="notice notice-stale">
+                Status may be stale. Refresh failed. {view.error}{' '}
+                <button type="button" className="range" onClick={onRefresh}>retry</button>
+              </p>
             ) : null}
 
             {model && model.empty ? <p className="muted public-note">No published resources.</p> : null}
