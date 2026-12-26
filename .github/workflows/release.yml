@@ -1,6 +1,6 @@
-# A successful push CI run on main publishes a prerelease when version.txt
-# names a new alpha tag that does not yet exist. Never push a commit back to
-# main or publish a stable release from this workflow.
+# A successful push CI run on main publishes a release when version.txt names
+# a new semver tag (alpha, beta, rc, or stable) that does not yet exist and is
+# not behind any existing release tag. Never push a commit back to main.
 name: release
 
 on:
@@ -44,7 +44,7 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-      - name: select alpha tag
+      - name: select release tag
         id: version
         if: steps.guard.outputs.skip != 'true'
         run: |
@@ -54,6 +54,20 @@ jobs:
             echo "version.txt is already tagged"
             exit 0
           fi
+          case "$next" in
+            *-alpha.*)
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+              echo "alpha=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *-beta.*|*-rc.*)
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+              echo "alpha=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "prerelease=false" >> "$GITHUB_OUTPUT"
+              echo "alpha=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
           echo "next=$next" >> "$GITHUB_OUTPUT"
           echo "release=true" >> "$GITHUB_OUTPUT"
 
@@ -89,12 +103,17 @@ jobs:
         if: steps.version.outputs.release == 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
+          ALPHA: ${{ steps.version.outputs.alpha }}
         run: |
           set -euo pipefail
-          cp scripts/alpha-notes.md "$RUNNER_TEMP/notes.md"
-          if [[ "$NEXT" != *-alpha.1 ]]; then
-            printf '\n' >> "$RUNNER_TEMP/notes.md"
-            git cliff --unreleased --tag "$NEXT" >> "$RUNNER_TEMP/notes.md"
+          if [[ "$ALPHA" == "true" ]]; then
+            cp scripts/alpha-notes.md "$RUNNER_TEMP/notes.md"
+            if [[ "$NEXT" != *-alpha.1 ]]; then
+              printf '\n' >> "$RUNNER_TEMP/notes.md"
+              git cliff --unreleased --tag "$NEXT" >> "$RUNNER_TEMP/notes.md"
+            fi
+          else
+            git cliff --unreleased --tag "$NEXT" > "$RUNNER_TEMP/notes.md"
           fi
 
       - uses: actions/setup-node@v4
@@ -138,17 +157,22 @@ jobs:
           git tag -a "$NEXT" -m "$NEXT"
           git push origin "refs/tags/$NEXT"
 
-      - name: publish GitHub prerelease
+      - name: publish GitHub release
         working-directory: bin
         if: steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEXT: ${{ steps.version.outputs.next }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           set -euo pipefail
+          flags=(--latest=true)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            flags=(--prerelease --latest=false)
+          fi
           gh release create "$NEXT" \
             --title "$NEXT" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            --verify-tag --prerelease --latest=false \
+            --verify-tag "${flags[@]}" \
             LICENSE NOTICE SHA256SUMS risu-panel.tar.gz \
             risu{,d,c}-linux-{amd64,arm64}

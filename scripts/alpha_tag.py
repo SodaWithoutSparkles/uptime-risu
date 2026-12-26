@@ -1,29 +1,37 @@
-"""Choose whether a CI-approved main commit should publish the version.txt alpha tag."""
+"""Choose whether a CI-approved main commit should publish the version.txt tag."""
 
 import re
 import subprocess
 from pathlib import Path
 
-ALPHA = re.compile(r"v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-alpha\.([1-9][0-9]*)")
+RELEASE = re.compile(
+    r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.([1-9][0-9]*))?"
+)
+CHANNEL_ORDER = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
+
+
+def parse_version_key(tag):
+    match = RELEASE.fullmatch(tag)
+    if not match:
+        return None
+    major, minor, patch, channel, counter = match.groups()
+    return (int(major), int(minor), int(patch), CHANNEL_ORDER[channel], int(counter) if counter else 0)
 
 
 def next_tag(version, tags):
     current = "v" + version
-    match = ALPHA.fullmatch(current)
-    if not match:
-        raise ValueError("version.txt must contain an alpha version such as 0.4.0-alpha.2")
-    series, number = match.groups()
-    if any(tag == f"v{series}" or tag.startswith((f"v{series}-beta.", f"v{series}-rc.")) for tag in tags):
-        raise ValueError(f"v{series} has moved past alpha")
+    current_key = parse_version_key(current)
+    if current_key is None:
+        raise ValueError(
+            "version.txt must contain a semver version such as 0.4.0-alpha.2, 0.4.0-beta.1, 0.4.0-rc.1, or 0.4.0"
+        )
     if current in tags:
         return None  # Already tagged: non-release commit or CI rerun.
-    releases = [
-        int(m.group(2))
-        for tag in tags
-        if tag.startswith(f"v{series}-alpha.") and (m := ALPHA.fullmatch(tag))
-    ]
-    if releases and int(number) < max(releases):
-        raise ValueError(f"version.txt {current} is behind latest alpha tag v{series}-alpha.{max(releases)}")
+    existing = [(key, tag) for tag in tags if (key := parse_version_key(tag)) is not None]
+    if existing:
+        latest_key, latest_tag = max(existing)
+        if current_key < latest_key:
+            raise ValueError(f"version.txt {current} is behind latest release tag {latest_tag}")
     return current
 
 
