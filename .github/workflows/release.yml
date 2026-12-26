@@ -1,6 +1,6 @@
-# A successful push CI run on main promotes an alpha. Never publish a stable
-# release from this workflow. The first promotion uses the version in the
-# tested tree. Later promotions advance the alpha counter within that series.
+# A successful push CI run on main publishes a prerelease when version.txt
+# names a new alpha tag that does not yet exist. Never push a commit back to
+# main or publish a stable release from this workflow.
 name: release
 
 on:
@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: skip superseded builds and release commits
+      - name: skip superseded builds
         id: guard
         env:
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -39,11 +39,6 @@ jobs:
           set -euo pipefail
           if [[ "$(git rev-parse HEAD)" != "$TESTED_SHA" ]]; then
             echo "main moved since CI ran; skipping"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "$(git log -1 --format=%s)" == chore\(release\)* ]]; then
-            echo "release commit; skipping"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -56,11 +51,28 @@ jobs:
           set -euo pipefail
           next="$(python3 scripts/alpha_tag.py)"
           if [[ -z "$next" ]]; then
-            echo "main is already tagged"
+            echo "version.txt is already tagged"
             exit 0
           fi
           echo "next=$next" >> "$GITHUB_OUTPUT"
           echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: verify version consistency
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from bump_version import collect_edits
+          want = sys.argv[1].removeprefix("v")
+          stale = [e.display for e in collect_edits(Path("."), want) if e.changed]
+          if stale:
+              raise SystemExit("version files out of sync with version.txt: " + ", ".join(stale))
+          ' "$NEXT"
 
       - uses: actions/setup-go@v5
         if: steps.version.outputs.release == 'true'
@@ -83,50 +95,6 @@ jobs:
           if [[ "$NEXT" != *-alpha.1 ]]; then
             printf '\n' >> "$RUNNER_TEMP/notes.md"
             git cliff --unreleased --tag "$NEXT" >> "$RUNNER_TEMP/notes.md"
-          fi
-
-      - name: bump version
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: python3 scripts/bump_version.py "$NEXT"
-
-      - name: verify consistency
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: |
-          set -euo pipefail
-          git diff --stat
-          want="${NEXT#v}"
-          got="$(tr -d '\r\n' < version.txt)"
-          if [ "$got" != "$want" ]; then
-            echo "version.txt is '$got', expected '$want'"
-            exit 1
-          fi
-
-      - name: configure git
-        if: steps.version.outputs.release == 'true'
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: commit version bump
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: |
-          set -euo pipefail
-          # Only the files bump_version.py owns. bin/ is gitignored and the
-          # notes live in $RUNNER_TEMP, so neither can be staged here.
-          git add version.txt panel/package.json panel/package-lock.json internal/cli/cli.go ':(glob)docs/**/*.md'
-          if git diff --cached --quiet; then
-            # Bootstrap case: with no tag yet, NEXT is the current version.txt,
-            # so the bump is a no-op and this release tags HEAD as it stands.
-            echo "no version change to commit; tagging HEAD"
-          else
-            git commit -m "chore(release): release $NEXT"
           fi
 
       - uses: actions/setup-node@v4
@@ -159,21 +127,16 @@ jobs:
           sha256sum LICENSE NOTICE risu-panel.tar.gz risu{,d,c}-linux-{amd64,arm64} > SHA256SUMS
           sha256sum --check SHA256SUMS
 
-      - name: tag
+      - name: tag and push
         if: steps.version.outputs.release == 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
         run: |
           set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$NEXT" -m "$NEXT"
-
-      - name: push
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: |
-          set -euo pipefail
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/$NEXT"
+          git push origin "refs/tags/$NEXT"
 
       - name: publish GitHub prerelease
         working-directory: bin

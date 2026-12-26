@@ -1,4 +1,4 @@
-"""Choose a tag for a CI-approved main commit in the current alpha series."""
+"""Choose whether a CI-approved main commit should publish the version.txt alpha tag."""
 
 import re
 import subprocess
@@ -7,26 +7,24 @@ from pathlib import Path
 ALPHA = re.compile(r"v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-alpha\.([1-9][0-9]*)")
 
 
-def next_tag(version, tags, at_head):
+def next_tag(version, tags):
     current = "v" + version
     match = ALPHA.fullmatch(current)
     if not match:
-        raise ValueError("version.txt must contain an alpha version such as 0.4.0-alpha.1")
+        raise ValueError("version.txt must contain an alpha version such as 0.4.0-alpha.2")
     series, number = match.groups()
     if any(tag == f"v{series}" or tag.startswith((f"v{series}-beta.", f"v{series}-rc.")) for tag in tags):
         raise ValueError(f"v{series} has moved past alpha")
-    releases = {tag for tag in tags if tag.startswith(f"v{series}-alpha.") and ALPHA.fullmatch(tag)}
-    if not releases:
-        if number != "1":
-            raise ValueError("the first tag in an alpha series must be alpha.1")
-        return current
-
-    latest = max(releases, key=lambda tag: int(tag.rsplit(".", 1)[1]))
-    if current != latest:
-        raise ValueError(f"version.txt and latest alpha tag {latest} disagree; merge main into dev")
-    if current in at_head:
-        return None  # Running CI again on an already tagged commit.
-    return f"v{series}-alpha.{int(number) + 1}"
+    if current in tags:
+        return None  # Already tagged: non-release commit or CI rerun.
+    releases = [
+        int(m.group(2))
+        for tag in tags
+        if tag.startswith(f"v{series}-alpha.") and (m := ALPHA.fullmatch(tag))
+    ]
+    if releases and int(number) < max(releases):
+        raise ValueError(f"version.txt {current} is behind latest alpha tag v{series}-alpha.{max(releases)}")
+    return current
 
 
 def git_tags(*args):
@@ -35,7 +33,7 @@ def git_tags(*args):
 
 if __name__ == "__main__":
     try:
-        tag = next_tag(Path("version.txt").read_text().strip(), git_tags(), git_tags("--points-at", "HEAD"))
+        tag = next_tag(Path("version.txt").read_text().strip(), git_tags())
     except ValueError as error:
         raise SystemExit(str(error))
     if tag:

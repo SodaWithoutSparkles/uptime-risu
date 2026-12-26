@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Apply one version number everywhere the project records it.
 
-This script is invoked by `.github/workflows/release.yml`, which is the sole
-writer of `version.txt`. Humans must not hand-edit `version.txt` (or the other
-targets below): a release is made by running this script and committing the
-result, so that every recorded version moves together.
+Run this script before committing a release bump (for example,
+`chore(release): release 0.4.0-alpha.2`). `.github/workflows/release.yml`
+checks that all targets match `version.txt` before tagging and publishing.
 
 Usage:
     python3 scripts/bump_version.py VERSION [--root DIR]
@@ -224,7 +223,7 @@ def collect_edits(root, version):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="bump_version.py",
-        description="Apply one version everywhere it is recorded (release workflow only).",
+        description="Apply one version everywhere it is recorded.",
     )
     parser.add_argument(
         "version",

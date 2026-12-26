@@ -10,26 +10,29 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class AlphaRelease(unittest.TestCase):
-    def test_first_promotion(self):
-        self.assertEqual(next_tag("0.4.0-alpha.1", [], []), "v0.4.0-alpha.1")
+    def test_first_tag(self):
+        self.assertEqual(next_tag("0.4.0-alpha.1", []), "v0.4.0-alpha.1")
+        self.assertEqual(next_tag("0.4.0-alpha.2", []), "v0.4.0-alpha.2")
 
-    def test_rerun(self):
-        tags = ["v0.4.0-alpha.1"]
-        self.assertIsNone(next_tag("0.4.0-alpha.1", tags, tags))
+    def test_existing_tag_is_skipped(self):
+        self.assertIsNone(next_tag("0.4.0-alpha.1", ["v0.4.0-alpha.1"]))
+        self.assertIsNone(next_tag("0.4.0-alpha.2", ["v0.4.0-alpha.1", "v0.4.0-alpha.2"]))
 
-    def test_increment_is_numeric_and_stays_alpha(self):
+    def test_new_higher_alpha_tag(self):
         tags = ["v0.4.0-alpha.9", "v0.4.0-alpha.10", "v0.3.0", "v-backup"]
-        self.assertEqual(next_tag("0.4.0-alpha.10", tags, []), "v0.4.0-alpha.11")
+        self.assertEqual(next_tag("0.4.0-alpha.11", tags), "v0.4.0-alpha.11")
 
     def test_reject_other_channels_and_malformed_counters(self):
         for version in ("0.4.0", "0.4.0-beta.1", "0.4.0-rc.1", "0.4.0-alpha.0", "0.4.0-alpha.01"):
             with self.subTest(version=version), self.assertRaises(ValueError):
-                next_tag(version, [], [])
+                next_tag(version, [])
 
-    def test_reject_stale_or_missing_tags(self):
-        for tags in ([], ["v0.4.0-alpha.1"], ["v0.4.0-alpha.3"], ["v0.4.0"]):
-            with self.subTest(tags=tags), self.assertRaises(ValueError):
-                next_tag("0.4.0-alpha.2", tags, [])
+    def test_reject_downgrade_and_graduated_series(self):
+        with self.assertRaises(ValueError):
+            next_tag("0.4.0-alpha.2", ["v0.4.0-alpha.3"])
+        for tag in ("v0.4.0", "v0.4.0-beta.1", "v0.4.0-rc.1"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                next_tag("0.4.0-alpha.2", [tag])
 
     def test_all_checked_in_versions_match(self):
         version = (ROOT / "version.txt").read_text().strip()
