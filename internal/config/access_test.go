@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sodawithoutsparkles/uptime-risu/internal/authz"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/model"
@@ -1131,4 +1132,46 @@ func TestAccessTokenEnvMinimumLength(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestAccessPublicStatusCacheTTL(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		want    time.Duration
+		wantErr string
+	}{
+		{name: "default when omitted", yaml: "", want: DefaultPublicStatusCacheTTL},
+		{name: "explicit zero disables cache", yaml: "  public_status_cache_ttl: 0\n", want: 0},
+		{name: "duration string", yaml: "  public_status_cache_ttl: 45s\n", want: 45 * time.Second},
+		{name: "bare integer seconds", yaml: "  public_status_cache_ttl: 15\n", want: 15 * time.Second},
+		{name: "max allowed", yaml: "  public_status_cache_ttl: 1h\n", want: MaxPublicStatusCacheTTL},
+		{name: "negative rejected", yaml: "  public_status_cache_ttl: -1s\n", wantErr: ErrInvalidValue},
+		{name: "above max rejected", yaml: "  public_status_cache_ttl: 2h\n", wantErr: ErrInvalidValue},
+		{name: "invalid string rejected", yaml: "  public_status_cache_ttl: soon\n", wantErr: ErrInvalidValue},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := accessResources + "\naccess:\n  public_status: true\n" + tt.yaml
+			cfg, diags := loadString(t, src)
+			if tt.wantErr != "" {
+				if cfg != nil {
+					t.Fatal("expected nil config on invalid public_status_cache_ttl")
+				}
+				if got := errorIDs(diags); len(got) != 1 || got[0] != tt.wantErr {
+					t.Fatalf("error ids = %v, want [%s] (%v)", got, tt.wantErr, messages(diags.Errors))
+				}
+				if diags.Errors[0].Path != "access.public_status_cache_ttl" {
+					t.Errorf("path = %q, want access.public_status_cache_ttl", diags.Errors[0].Path)
+				}
+				return
+			}
+			if diags.HasErrors() {
+				t.Fatalf("unexpected errors: %v (%v)", errorIDs(diags), messages(diags.Errors))
+			}
+			if cfg.Access.PublicStatusCacheTTL != tt.want {
+				t.Errorf("PublicStatusCacheTTL = %s, want %s", cfg.Access.PublicStatusCacheTTL, tt.want)
+			}
+		})
+	}
 }

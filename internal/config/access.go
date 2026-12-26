@@ -4,11 +4,20 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/sodawithoutsparkles/uptime-risu/internal/authz"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/model"
 	"gopkg.in/yaml.v3"
+)
+
+const (
+	// DefaultPublicStatusCacheTTL is how long GET /api/v1/status/history reuses
+	// a cached bulk response when access.public_status_cache_ttl is omitted.
+	DefaultPublicStatusCacheTTL = 30 * time.Second
+	// MaxPublicStatusCacheTTL bounds access.public_status_cache_ttl.
+	MaxPublicStatusCacheTTL = time.Hour
 )
 
 // Access is the resolved `access:` block (§11, §16 Phase 6).
@@ -22,6 +31,9 @@ type Access struct {
 	// PublicStatus exposes the anonymous status document. Default false: a
 	// public view is opt-in (§12.1).
 	PublicStatus bool
+	// PublicStatusCacheTTL is how long the bulk public history response is
+	// cached in memory. Defaults to DefaultPublicStatusCacheTTL; 0 disables it.
+	PublicStatusCacheTTL time.Duration
 	// Tokens are the configured credentials in configuration order.
 	Tokens []Token
 }
@@ -98,10 +110,12 @@ type Grant struct {
 type rawAccess struct {
 	// PublicStatus is a pointer so an omitted key keeps the false default while
 	// an explicit false stays indistinguishable from it (both mean "off").
-	PublicStatus *bool       `yaml:"public_status"`
-	Tokens       []*rawToken `yaml:"tokens"`
+	PublicStatus         *bool       `yaml:"public_status"`
+	PublicStatusCacheTTL yaml.Node   `yaml:"public_status_cache_ttl"`
+	Tokens               []*rawToken `yaml:"tokens"`
 
-	src *yaml.Node
+	src  *yaml.Node
+	file string
 }
 
 // rawToken is one entry of `access.tokens:` (§11.1).
@@ -137,9 +151,13 @@ type rawGrant struct {
 // overrides the earlier one and the token sequence appends in file order. A
 // later file cannot contribute fields to an existing token; two tokens sharing
 // a name are a duplicate name, not a merge.
-func mergeAccess(dst, src *rawAccess) {
+func mergeAccess(l *loader, dst, src *rawAccess) {
 	if src.PublicStatus != nil {
 		dst.PublicStatus = src.PublicStatus
+	}
+	if present(&src.PublicStatusCacheTTL) {
+		dst.PublicStatusCacheTTL = src.PublicStatusCacheTTL
+		l.noteSource(&dst.PublicStatusCacheTTL, src.file)
 	}
 	dst.Tokens = append(dst.Tokens, src.Tokens...)
 }
@@ -153,13 +171,25 @@ func mergeAccess(dst, src *rawAccess) {
 // token (§11.1). Monitors and groups must already be resolved; a grant is
 // checked against them.
 func (l *loader) resolveAccess(monitors map[string]*Monitor, groups map[string]*Group) Access {
-	var a Access
+	a := Access{PublicStatusCacheTTL: DefaultPublicStatusCacheTTL}
 	raw := l.raw.Access
 	if raw == nil {
 		return a
 	}
 	if raw.PublicStatus != nil {
 		a.PublicStatus = *raw.PublicStatus
+	}
+	if present(&raw.PublicStatusCacheTTL) {
+		r := refIn(&raw.PublicStatusCacheTTL, "access.public_status_cache_ttl", "", raw.file)
+		if d, ok := l.duration(&raw.PublicStatusCacheTTL, r, "public_status_cache_ttl"); ok {
+			if d < 0 || d > MaxPublicStatusCacheTTL {
+				l.errAt(ErrInvalidValue, r,
+					"public_status_cache_ttl must be between 0 and %s, got %s; use 0 to disable caching",
+					MaxPublicStatusCacheTTL, d)
+			} else {
+				a.PublicStatusCacheTTL = d
+			}
+		}
 	}
 
 	seen := make(map[string]bool, len(raw.Tokens))

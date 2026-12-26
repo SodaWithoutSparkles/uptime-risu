@@ -43,6 +43,10 @@ const (
 	// Handler, never through authz.Router: an anonymous caller is not a
 	// Principal and must not pass a permission check.
 	statusPath = "GET /api/v1/status"
+	// statusBulkHistoryPath serves bounded, TTL-cached intervals for all
+	// published resources in one request. It is strictly more specific than
+	// statusDetailPath in Go's ServeMux.
+	statusBulkHistoryPath = "GET /api/v1/status/history"
 	// The anonymous public drill-down routes (D9.1). They are siblings of
 	// statusPath and are served by Handler for the same reason: no Principal,
 	// no permission check, no 401 — an unavailable route is always 404.
@@ -281,6 +285,8 @@ type Server struct {
 	// holding a slot. Acquire and release are atomic so two requests cannot both
 	// pass the cap check.
 	publicHistoryInflight atomic.Int64
+	// bulkHistory caches serialized GET /api/v1/status/history responses.
+	bulkHistory publicHistoryCache
 	// cfg is the live resolved configuration. Phase 7 reload replaces it while
 	// requests are in flight, so every read goes through currentConfig and the
 	// pointer is stored atomically (§10.2, D17).
@@ -365,12 +371,19 @@ func (s *Server) currentConfig() *config.Config { return s.cfg.Load() }
 // SetConfig replaces the configuration the handlers read. A config reload calls
 // it on the live server; the swap is atomic, so an in-flight request reads
 // either the old or the new configuration, never a torn one.
-func (s *Server) SetConfig(cfg *config.Config) { s.cfg.Store(cfg) }
+func (s *Server) SetConfig(cfg *config.Config) {
+	s.cfg.Store(cfg)
+	// Clear cached public bulk history so unpublished changes and TTL edits take effect immediately.
+	s.bulkHistory.clear()
+}
 
 // SetPublicStatus enables or disables the anonymous GET /api/v1/status route at
 // request time. A config reload calls it on the live server; the next request
 // observes the new value.
-func (s *Server) SetPublicStatus(enabled bool) { s.publicStatus.Store(enabled) }
+func (s *Server) SetPublicStatus(enabled bool) {
+	s.publicStatus.Store(enabled)
+	s.bulkHistory.clear()
+}
 
 // Handler returns the complete HTTP surface: the anonymous public status and
 // drill-down routes, the token-authenticated push ingest route, plus the
@@ -387,6 +400,7 @@ func (s *Server) SetPublicStatus(enabled bool) { s.publicStatus.Store(enabled) }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(statusPath, s.handlePublicStatus)
+	mux.HandleFunc(statusBulkHistoryPath, s.handlePublicBulkHistory)
 	// The public drill-down routes are anonymous and published-only (D9.1).
 	// They sit beside the status route, before the /api/v1/ prefix, so they can
 	// never be answered by authentication (401) or authorization (403).
