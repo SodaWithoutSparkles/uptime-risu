@@ -50,6 +50,11 @@ const (
 	// D9.3). It is deliberately not a server setting: only this route needs it.
 	publicHistoryWriteTimeout = 15 * time.Second
 
+	// publicBulkHistoryBuildTimeout bounds the detached singleflight build for
+	// GET /api/v1/status/history so a stalled store read cannot hold a capacity
+	// slot or coalesce entry indefinitely after the leader disconnects.
+	publicBulkHistoryBuildTimeout = 15 * time.Second
+
 	// PublicHistoryBodyReadTimeout bounds the read side of a body-bearing
 	// request to the route. The handler never reads a body, so after it returns
 	// the server's cleanup is what drains one; with only ReadHeaderTimeout set
@@ -1035,40 +1040,40 @@ func (s *Server) handlePublicBulkHistory(w http.ResponseWriter, r *http.Request)
 		writePublicBulkResult(w, hit.body, http.StatusOK, "", nil, bulkCacheControl(hit.expiresAt, now))
 		return
 	}
-	if wait != nil {
-		select {
-		case <-wait.done:
-			cc := "no-store"
-			if wait.status == http.StatusOK {
-				cc = bulkCacheControl(wait.expiresAt, s.now().UTC())
-			}
-			writePublicBulkResult(w, wait.body, wait.status, wait.retryAfter, wait.errBody, cc)
-		case <-r.Context().Done():
+	target := wait
+	if target == nil {
+		if !s.acquirePublicHistorySlot() {
+			leader.status = http.StatusServiceUnavailable
+			leader.retryAfter = "5"
+			leader.errBody = mustJSONError(publicHistoryCapacityType, "too many concurrent history requests; retry after the indicated delay")
+			s.bulkHistory.finish(windowKey, leader, gen, false)
+			writePublicBulkResult(w, nil, leader.status, leader.retryAfter, leader.errBody, "no-store")
+			return
 		}
-		return
+		// Run the shared build on a detached, bounded context so an aborted
+		// leader does not fail coalesced waiters with 503.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), publicBulkHistoryBuildTimeout)
+		go func() {
+			defer cancel()
+			defer s.releasePublicHistorySlot()
+			leader.body, leader.status, leader.retryAfter, leader.errBody = s.buildPublicBulkHistory(ctx, span, ttl)
+			cacheable := leader.status == http.StatusOK
+			if cacheable {
+				leader.expiresAt = s.now().UTC().Add(ttl)
+			}
+			s.bulkHistory.finish(windowKey, leader, gen, cacheable)
+		}()
+		target = leader
 	}
-
-	if !s.acquirePublicHistorySlot() {
-		leader.status = http.StatusServiceUnavailable
-		leader.retryAfter = "5"
-		leader.errBody = mustJSONError(publicHistoryCapacityType, "too many concurrent history requests; retry after the indicated delay")
-		s.bulkHistory.finish(windowKey, leader, gen, false)
-		writePublicBulkResult(w, nil, leader.status, leader.retryAfter, leader.errBody, "no-store")
-		return
+	select {
+	case <-target.done:
+		cc := "no-store"
+		if target.status == http.StatusOK {
+			cc = bulkCacheControl(target.expiresAt, s.now().UTC())
+		}
+		writePublicBulkResult(w, target.body, target.status, target.retryAfter, target.errBody, cc)
+	case <-r.Context().Done():
 	}
-	leader.body, leader.status, leader.retryAfter, leader.errBody = s.buildPublicBulkHistory(r.Context(), span, ttl)
-	s.releasePublicHistorySlot()
-
-	cacheable := leader.status == http.StatusOK
-	if cacheable {
-		leader.expiresAt = s.now().UTC().Add(ttl)
-	}
-	s.bulkHistory.finish(windowKey, leader, gen, cacheable)
-	cc := "no-store"
-	if cacheable {
-		cc = bulkCacheControl(leader.expiresAt, s.now().UTC())
-	}
-	writePublicBulkResult(w, leader.body, leader.status, leader.retryAfter, leader.errBody, cc)
 }
 
 func bulkCacheControl(expiresAt, now time.Time) string {
