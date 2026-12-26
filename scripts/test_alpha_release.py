@@ -1,9 +1,10 @@
-import json
+import re
+import tomllib
 import unittest
 from pathlib import Path
 
-from alpha_tag import next_tag
-from bump_version import collect_edits, plan_package_lock
+from alpha_tag import RELEASE, next_tag
+from bump_version import SEMVER, collect_edits
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,8 +50,17 @@ class AlphaRelease(unittest.TestCase):
         version = (ROOT / "version.txt").read_text().strip()
         self.assertFalse([e.display for e in collect_edits(ROOT, version) if e.changed])
 
-    def test_lockfile_dependencies_unchanged_by_bump(self):
-        edit = plan_package_lock(ROOT, "1.2.3-alpha.5")
-        expected = json.loads(edit.old_text)
-        expected["version"] = expected["packages"][""]["version"] = "1.2.3-alpha.5"
-        self.assertEqual(json.loads(edit.new_text), expected)
+    def test_version_patterns_agree(self):
+        cliff_pattern = re.compile(tomllib.loads((ROOT / "cliff.toml").read_text())["git"]["tag_pattern"])
+        valid = ("0.4.0-alpha.1", "0.4.0-alpha.10", "0.4.0-beta.1", "0.4.0-rc.1", "1.2.3", "0.0.0")
+        invalid = ("0.4", "01.2.3", "1.02.3", "1.2.03", "0.4.0-dev.1", "0.4.0-alpha.0", "0.4.0-alpha.01", "0.4.0-rc.0")
+        for version in valid:
+            with self.subTest(valid=version):
+                self.assertIsNotNone(SEMVER.fullmatch(version))
+                self.assertIsNotNone(RELEASE.fullmatch("v" + version))
+                self.assertIsNotNone(cliff_pattern.fullmatch("v" + version))
+        for version in invalid:
+            with self.subTest(invalid=version):
+                self.assertIsNone(SEMVER.fullmatch(version))
+                self.assertIsNone(RELEASE.fullmatch("v" + version))
+                self.assertIsNone(cliff_pattern.fullmatch("v" + version))
