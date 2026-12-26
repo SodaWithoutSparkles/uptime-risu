@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/sodawithoutsparkles/uptime-risu/internal/config"
@@ -1274,7 +1275,19 @@ func TestPublicBulkHistoryCacheAndBounds(t *testing.T) {
 }
 
 func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
-	t.Run("coalesces concurrent misses", func(t *testing.T) {
+	// Use in-process requests so synctest can wait for all callers to join
+	// the blocked build without relying on scheduler timing or network I/O.
+	run := func(name string, test func(*testing.T)) {
+		t.Run(name, func(t *testing.T) { synctest.Test(t, test) })
+	}
+	request := func(srv *Server, ctx context.Context) int {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/status/history?window=1h", nil)
+		srv.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	run("coalesces concurrent misses", func(t *testing.T) {
 		release := make(chan struct{})
 		entered := make(chan struct{}, 4)
 		h := publicHistoryFixture()
@@ -1298,9 +1311,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 		results := make(chan int, 3)
 		for range 3 {
 			go func() {
-				rec := httptest.NewRecorder()
-				srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil))
-				results <- rec.Code
+				results <- request(srv, t.Context())
 			}()
 		}
 		select {
@@ -1308,7 +1319,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("leader never reached history read")
 		}
-		time.Sleep(20 * time.Millisecond)
+		synctest.Wait()
 		close(release)
 		for range 3 {
 			if code := <-results; code != http.StatusOK {
@@ -1320,7 +1331,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 		}
 	})
 
-	t.Run("reload mid-flight does not cache stale result", func(t *testing.T) {
+	run("reload mid-flight does not cache stale result", func(t *testing.T) {
 		release := make(chan struct{})
 		entered := make(chan struct{}, 4)
 		h := publicHistoryFixture()
@@ -1343,9 +1354,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 
 		done := make(chan int, 1)
 		go func() {
-			rec := httptest.NewRecorder()
-			srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil))
-			done <- rec.Code
+			done <- request(srv, t.Context())
 		}()
 		select {
 		case <-entered:
@@ -1357,7 +1366,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 		if code := <-done; code != http.StatusOK {
 			t.Fatalf("leader request = %d, want 200", code)
 		}
-		if st, _, _ := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=1h", "", ""); st != http.StatusOK {
+		if st := request(srv, t.Context()); st != http.StatusOK {
 			t.Fatalf("post-reload request = %d, want 200", st)
 		}
 		if got := provider.callsMade(); got != 2 {
@@ -1365,7 +1374,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 		}
 	})
 
-	t.Run("leader cancel does not fail coalesced waiter", func(t *testing.T) {
+	run("leader cancel does not fail coalesced waiter", func(t *testing.T) {
 		release := make(chan struct{})
 		entered := make(chan struct{}, 4)
 		h := publicHistoryFixture()
@@ -1390,9 +1399,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 		leaderDone := make(chan struct{})
 		go func() {
 			defer close(leaderDone)
-			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil).WithContext(leaderCtx)
-			srv.Handler().ServeHTTP(rec, req)
+			request(srv, leaderCtx)
 		}()
 		select {
 		case <-entered:
@@ -1402,18 +1409,18 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 
 		waiterCode := make(chan int, 1)
 		go func() {
-			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil)
-			srv.Handler().ServeHTTP(rec, req)
-			waiterCode <- rec.Code
+			waiterCode <- request(srv, t.Context())
 		}()
-		time.Sleep(20 * time.Millisecond)
+		synctest.Wait()
 		cancelLeader()
 
 		select {
 		case <-leaderDone:
 		case <-time.After(5 * time.Second):
 			t.Fatal("canceled leader did not return")
+		}
+		if got := srv.publicHistoryInflight.Load(); got != 1 {
+			t.Errorf("slots while detached build is blocked = %d, want 1", got)
 		}
 		close(release)
 
@@ -1429,7 +1436,7 @@ func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
 			t.Errorf("in-flight history slots = %d, want 0", got)
 		}
 		// Follow-up request should hit the cached entry populated by the detached build.
-		if st, _, _ := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=1h", "", ""); st != http.StatusOK {
+		if st := request(srv, t.Context()); st != http.StatusOK {
 			t.Fatalf("follow-up request = %d, want 200", st)
 		}
 		if got := provider.callsMade(); got != 1 {

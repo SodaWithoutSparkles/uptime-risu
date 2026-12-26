@@ -491,7 +491,7 @@ func (s *Server) acquirePublicHistorySlot() bool {
 }
 
 // releasePublicHistorySlot returns a slot taken by acquirePublicHistorySlot.
-// The handler calls it exactly once through defer.
+// The handler or detached build that owns the slot releases it exactly once.
 func (s *Server) releasePublicHistorySlot() {
 	s.publicHistoryInflight.Add(-1)
 }
@@ -1055,12 +1055,14 @@ func (s *Server) handlePublicBulkHistory(w http.ResponseWriter, r *http.Request)
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), publicBulkHistoryBuildTimeout)
 		go func() {
 			defer cancel()
-			defer s.releasePublicHistorySlot()
 			leader.body, leader.status, leader.retryAfter, leader.errBody = s.buildPublicBulkHistory(ctx, span, ttl)
 			cacheable := leader.status == http.StatusOK
 			if cacheable {
 				leader.expiresAt = s.now().UTC().Add(ttl)
 			}
+			// finish wakes waiters, which may immediately start another build.
+			// Return capacity before publishing completion, even on failure.
+			s.releasePublicHistorySlot()
 			s.bulkHistory.finish(windowKey, leader, gen, cacheable)
 		}()
 		target = leader
