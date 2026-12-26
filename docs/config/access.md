@@ -18,6 +18,7 @@ declared in a later file. The normative model is
 | Key | Type | Default | Required | Reload | Impact |
 |---|---|---|---|---|---|
 | `public_status` | boolean | `false` | Optional | Yes | Exposes the anonymous status document for published resources. |
+| `public_status_cache_ttl` | duration | `30s` | Optional | Yes | In-memory cache TTL for `GET /api/v1/status/history`. Must be between `0` and `1h`; `0` disables caching. |
 | `tokens` | list of mappings | `[]` | Optional | Yes | Bearer credentials. Entries append across files. |
 | `tokens[].name` | string | none | Required | Yes | Stable credential identity. Must be unique. |
 | `tokens[].role` | string | none | Required | Yes | `admin`, `operator`, `viewer` or `status-only`. |

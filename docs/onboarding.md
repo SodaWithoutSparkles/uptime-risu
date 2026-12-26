@@ -17,14 +17,14 @@ Docs map: [docs/README.md](README.md).
 ### Option A — download a release binary
 
 Choose an alpha tag from [GitHub Releases](https://github.com/sodawithoutsparkles/uptime-risu/releases).
-The commands below use the first public alpha on Linux `amd64`. Substitute
+The commands below use `v0.4.0-alpha.2` on Linux `amd64`. Substitute
 your chosen tag and use `arm64` for 64-bit ARM. Verify that all three files
 report `OK` before running them.
 
 ```console
 $ mkdir -p ~/risu/bin
 $ cd ~/risu/bin
-$ tag=v0.4.0-alpha.1
+$ tag=v0.4.0-alpha.2
 $ arch=amd64
 $ url="https://github.com/sodawithoutsparkles/uptime-risu/releases/download/$tag"
 $ curl -fLO "$url/SHA256SUMS"
@@ -38,7 +38,7 @@ $ for tool in risud risu risuc; do install -m 0755 "$tool-linux-$arch" "$tool"; 
 ```console
 $ git clone https://github.com/sodawithoutsparkles/uptime-risu.git
 $ cd uptime-risu
-$ npm ci --prefix panel
+$ bun install --frozen-lockfile --cwd panel
 $ make panel
 $ make build
   build bin/risud
@@ -48,7 +48,7 @@ $ mkdir -p ~/risu/bin
 $ cp bin/risud bin/risu bin/risuc ~/risu/bin/
 ```
 
-`make panel` uses Node.js 24 to generate the files embedded in `risud`.
+`make panel` uses Bun 1.3.14 or later to generate the files embedded in `risud`.
 `make build` uses `go` from `PATH` and falls back to `/usr/local/go/bin/go`.
 
 ### Version stamp
@@ -61,12 +61,12 @@ v{version.txt} - {short-commit}[-dirty][ [nightly]]
 
 ```console
 $ ~/risu/bin/risud -version
-risud v0.4.0-alpha.1 - 1a2b3c4
+risud v0.4.0-alpha.2 - 1a2b3c4
 $ ~/risu/bin/risu version
-risu v0.4.0-alpha.1 - 1a2b3c4
+risu v0.4.0-alpha.2 - 1a2b3c4
 ```
 
-A plain `go build` has no commit stamp. It prints `v0.4.0-alpha.1` only.
+A plain `go build` has no commit stamp. It prints `v0.4.0-alpha.2` only.
 
 ---
 
@@ -283,7 +283,7 @@ Files load in plain filename sort order, so use number prefixes (`00-`, `10-`, .
 
 The merge rules are:
 
-- A scalar key in `risu:`, `defaults:`, `retention:`, `access.public_status` or `notifications` is overridden per key by a later file. A key that the later file omits keeps the earlier value.
+- A scalar key in `risu:`, `defaults:`, `retention:`, `access.public_status`, `access.public_status_cache_ttl` or `notifications` is overridden per key by a later file. A key that the later file omits keeps the earlier value.
 - Sequence entries append in file order: monitors, groups, notification destinations, access tokens and `warnings.suppressed`. `risu.cors_origins` is one list under a scalar key, so a later file replaces it as a whole.
 - Duplicate monitor ids, group ids and token names are errors, not overrides, including a duplicate inside one file. A duplicate monitor or group id gives the first declaration as `file:line`; a duplicate token name gives the location of the second token (`access.duplicate_token`).
 - Grants are resolved after the whole merge. A token in `10-access.yaml` can grant a monitor or group declared in a later file.
@@ -396,7 +396,7 @@ Reload the configuration after the change.
 $ kill -HUP <PID>
 ```
 
-`risu.cors_origins` reloads on SIGHUP. `risu.listen`, `risu.data_dir`, `risu.concurrency`, and `risu.script_concurrency` need a restart.
+`risu.cors_origins` reloads on SIGHUP. `risu.listen`, `risu.data_dir`, `risu.concurrency`, `risu.script_concurrency`, `risu.networking.read_timeout`, `risu.networking.idle_timeout`, and `risu.networking.outbound_source_address` need a restart.
 
 CORS is not authentication. The browser can read the response, but every request still needs a bearer token.
 
@@ -428,7 +428,7 @@ Point the CLI at the daemon once, then reuse the environment.
 
 ```console
 $ export RISU_URL=http://127.0.0.1:8080
-$ export RISU_TOKEN=change-this-dashboard-token
+$ export RISU_TOKEN=change-me-dashboard-0000000000000000
 $ ./bin/risu status
 $ ./bin/risu status --tree
 ```
@@ -479,7 +479,7 @@ risu: backup written (88.0 KiB, 3 monitors, 4 check rows)
 | Symptom | Cause | Fix |
 |---|---|---|
 | The panel cannot reach the daemon | The browser origin is not in `cors_origins`, or it does not match exactly | Add the exact origin: scheme, host, and port. Send SIGHUP. |
-| The panel fails only from the hosted page | Mixed content: an HTTPS page calls an HTTP daemon | Put the daemon behind HTTPS. Enter the HTTPS URL in the **server** field. |
+| The panel fails only from the hosted page | Mixed content: an HTTPS page calls an HTTP daemon | Put the daemon behind HTTPS. Enter the HTTPS URL in the **probe URL** field. |
 | A remote browser times out | A firewall blocks the port | Allow the proxy port. Do not open the loopback port. |
 | `risu status` prints `authentication required` (exit `3`) | The token is missing, wrong, or not loaded | Pass `--token`, set `RISU_TOKEN`, or fix `~/.config/risu/client.toml`. Reload after a token change. |
 | `risu status` prints `forbidden` (exit `3`) | The role or grant does not cover the resource | Use a token with a grant for that resource. |

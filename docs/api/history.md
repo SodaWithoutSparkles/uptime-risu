@@ -101,6 +101,20 @@ The public result array keeps only the timestamp, the outcome and the latency. T
 
 An unpublished or unknown resource, or a disabled public view, is `404`. A missing history store is `503`. The public route never answers `401`.
 
+## Bulk public variant
+
+`GET /api/v1/status/history?window=24h` returns availability intervals for all published resources in one anonymous, TTL-cached response. It requires `access.public_status: true` (`404` when disabled) and rejects a request body (`400`).
+
+| Parameter | Default | Accepted values |
+|---|---|---|
+| `window` | `24h` | `1h`, `6h`, `24h`, `7d`, `30d` (other values return `400`) |
+
+The response carries `window` (`from`, `to`), `cache_ttl_seconds`, and `items` keyed by published resource id. Each item carries `resource`, `availability`, `covered_seconds`, `coverage`, `downsampled`, `interval_bucket_seconds`, and `intervals`. A monitor item also carries `interval_ms` (omitted when zero): it is intentionally exposed on this public route so status pages can size bars. If a resource hits the 20,000-transition cap, its item sets `truncated: true` with `intervals: []` instead of returning `422`. The response omits `results`, `config_generation`, error text, and metadata.
+
+Caching uses `access.public_status_cache_ttl` (default `30s`, maximum `1h`). Cached responses send `Cache-Control: public, max-age=<remaining>`. Setting `public_status_cache_ttl: 0` disables caching and sends `Cache-Control: no-store`. Concurrent misses for the same window are coalesced, and the shared build runs on a detached, bounded context so a disconnected caller does not fail waiters. A config reload clears the cache immediately.
+
+If more than 200 resources are published, the route returns `422` with error type `too_many_resources`. It shares the concurrent anonymous history limit (`503` with error type `history_capacity` and `Retry-After: 5`).
+
 ## Example
 
 ```console

@@ -10,7 +10,7 @@ These keys apply to every monitor. The `http`, `tls`, `tcp`, `icmp`, `dns` and `
 
 | Key | Type | Default | Required | Impact |
 |---|---|---|---|---|
-| `id` | string | none | yes | Stable identity for history, membership, API paths and incidents. Must be unique among monitors. |
+| `id` | string | none | yes | Stable identity for history, membership, API paths and incidents. Must be unique among monitors. `history` is reserved (`config.invalid_value`). |
 | `name` | string | the `id` | no | Display only. A change applies without a new config generation. |
 | `type` | enum | none | yes | Selects the check block. One of `http`, `tls`, `tcp`, `icmp`, `dns`, `script`, `push`. |
 | `enabled` | bool | `true` | no | A disabled monitor is not scheduled, is never aged, and reports `EXCLUDED`. It adds nothing to a group. |

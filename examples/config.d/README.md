@@ -38,8 +38,8 @@ number that puts it in the order you want.
 
 ## Merge rules
 
-- Scalar keys under `risu:`, `defaults:`, `retention:`, `access.public_status`
-  and `notifications` are overridden per key by a later file. A key the later
+- Scalar keys under `risu:`, `defaults:`, `retention:`, `access.public_status`,
+  `access.public_status_cache_ttl` and `notifications` are overridden per key by a later file. A key the later
   file omits keeps the earlier value.
 - Sequences append in file order: `monitors`, `groups`, notification
   destinations, access tokens and `warnings.suppressed`.
