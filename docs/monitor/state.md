@@ -47,6 +47,16 @@ or any state transition. The panel still reports the true lateness
 
 At startup the daemon ages every restored observation before the first snapshot. An observation older than `max_age` transitions during boot. An active probe becomes `UNKNOWN` with cause `staleness`. A push monitor becomes `DOWN` with cause `deadline`.
 
+For an unchanged configuration, the transition is recorded at the last
+observation plus `max_age`. For example, if a probe was last seen `UP` at
+12:00 with a two-minute limit and restarts at 13:00, the time from 12:02
+until its next result is `UNKNOWN` and excluded from coverage. Expiries
+with the same deadline are applied together before evaluating groups.
+
+The daemon cannot reconstruct the previous policy after a semantic
+configuration change while stopped. In that case, the new policy applies
+from startup and the earlier interval retains its recorded state.
+
 These boot transitions reach the incident and notification path, so a restart can send a notification. A restored observation that is not expired keeps its residual age. Its expiry window does not restart. A monitor with `max_age: 0` is not expired at boot, but keeps its persisted observation age so enabling expiry on reload does not restart the window.
 
 See [architecture.md §4](../development/architecture.md#4-state-transitions-and-time).
