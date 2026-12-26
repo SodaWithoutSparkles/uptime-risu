@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.2
+version: 0.4.0-alpha.3
 date: 2026-10-20
 status: Draft
 spec: docs/development/spec.md
