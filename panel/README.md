@@ -49,6 +49,14 @@ but the token is per tab, a token is sent only to its own origin: changing the
 server in one tab makes the others stop sending the old credential, and a
 legacy raw token (no bound origin) is ignored, so the user signs in again.
 
+## Public status
+
+After `/state` returns 401, the anonymous overview fetches `/api/v1/status`
+on entry and every 15 seconds while the tab is visible. Returning from a
+public detail page fetches a fresh overview. A failed refresh leaves the
+last successful result visible with a stale warning and a retry button.
+An HTTP 401, 403 or 404 clears the previous public data.
+
 ## Security headers
 
 `embed.go` sets the headers on the panel's own responses: the HTML shell, the

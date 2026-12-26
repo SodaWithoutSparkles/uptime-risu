@@ -51,7 +51,9 @@ jobs:
         run: ./bin/risud-linux-amd64 -version
 
       - name: Include license and attribution
-        run: cp LICENSE NOTICE bin/
+        run: |
+          cp LICENSE NOTICE bin/
+          python3 scripts/third_party_notices.py > bin/THIRD_PARTY_NOTICES.txt
 
       - uses: actions/upload-artifact@v4
         with:

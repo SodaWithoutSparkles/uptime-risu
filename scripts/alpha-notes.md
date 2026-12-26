@@ -13,6 +13,11 @@ your configuration and run `risu backup` before upgrading. An older binary
 may require a pre-upgrade database restore. Keep independent monitoring for
 critical services.
 
+**Upgrading from before 0.4.0-alpha.3?** The ID `history` is now reserved
+for the public history endpoint. Even an unpublished monitor or group with
+that ID prevents startup. [Rename it and update references](https://github.com/sodawithoutsparkles/uptime-risu/blob/main/docs/deployment.md#upgrading-to-040-alpha3)
+before restarting. The new ID starts its own history.
+
 Please [report bugs](https://github.com/sodawithoutsparkles/uptime-risu/issues/new/choose)
 with the version and a redacted reproduction. Report security issues
 [privately](https://github.com/sodawithoutsparkles/uptime-risu/security/policy).

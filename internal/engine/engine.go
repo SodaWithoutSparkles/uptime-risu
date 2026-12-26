@@ -720,7 +720,13 @@ func (e *Engine) boot(ctx context.Context) error {
 	// reading, so only the boot comparison may use it. Runtime ageing stays on
 	// the monotonic axis. The pass writes the UNKNOWN transitions (cause
 	// staleness) and reevaluates the affected groups.
-	deferred, immediateSinks, bootExpiredSinks := e.ageAtBoot(ctx)
+	// An upgrade stamp is bookkeeping, not evidence that the current
+	// configuration first took effect today.
+	var generationFloor time.Time
+	if hasGenerationStartedAt {
+		generationFloor = generationStartedAt
+	}
+	deferred, immediateSinks, bootExpiredSinks := e.ageAtBoot(ctx, generationFloor)
 
 	// Groups are evaluated once at boot so the first snapshot already reports
 	// degraded_children, and so a group the store has no row for still reports

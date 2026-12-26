@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.3
+version: 0.4.0-alpha.4
 date: 2026-10-20
 status: Draft
 spec: docs/development/spec.md
@@ -51,6 +51,24 @@ Install the binaries and the configuration. Create the service account first if 
 Cross-compiled release binaries are produced by `make cross`; they are written
 to `bin/` as `<name>-linux-amd64` and `<name>-linux-arm64`. They are static
 (`CGO_ENABLED=0`) and need no libc or SQLite library on the target.
+
+## Upgrading to 0.4.0-alpha.3
+
+The public history endpoint reserves the exact ID `history`. Startup and
+reload reject a monitor or group with that ID, even if disabled or unpublished.
+Display names are unaffected.
+
+1. Save the old binaries and configuration and [back up the database](#backup-and-restore).
+2. If a resource uses `id: history`, choose a unique ID such as `history-service`.
+   Update group members, weights, access grants and any clients or push URLs
+   that use the old ID. The new ID starts a separate history. Keep the backup
+   if you need records associated with the old ID.
+3. Run the new CLI against the edited configuration before restarting the service.
+   For example, run `./risu config validate --config /etc/risu/risu.yaml`
+   with the same environment and file access as the daemon.
+
+To roll back after startup, stop the daemon and restore the previous binaries,
+configuration and pre-upgrade database together.
 
 ## Paths, ports and exposure
 
@@ -665,8 +683,8 @@ existing release tag is rejected. Merge `main` back into `dev` after each
 promotion to keep version metadata in sync.
 
 Each GitHub prerelease includes static Linux binaries for `amd64` and
-`arm64`, `LICENSE`, `NOTICE` and `SHA256SUMS`. Download your binaries and
-the checksum file into a fresh directory, then run
+`arm64`, `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.txt` and `SHA256SUMS`.
+Download your binaries, notices, license and checksum file into a fresh directory, then run
 `sha256sum --check --ignore-missing SHA256SUMS` and confirm that every
 downloaded file reports `OK`. The dashboard ships inside `risud` and as
 `risu-panel.tar.gz` for separate static hosting.

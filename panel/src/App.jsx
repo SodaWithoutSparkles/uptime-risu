@@ -11,7 +11,6 @@ import Warnings from './Warnings.jsx'
 import {
   UPDATE_MODES,
   clearToken,
-  fetchPublicStatus,
   fetchSnapshot,
   getServerLabel,
   getToken,
@@ -20,7 +19,6 @@ import {
   setUpdateMode as saveUpdateMode,
 } from './api.js'
 import { RANGES, relative, timestamp } from './format.js'
-import { classifyPublicStatus } from './publicStatus.js'
 import { hashForSelection, selectionFromHash } from './router.js'
 import {
   Connection,
@@ -93,9 +91,6 @@ export default function App() {
   // re-runs the stream effect (closing the old stream) and takes effect on the
   // next render.
   const [updateMode, setUpdateMode] = useState(getUpdateMode)
-  // The anonymous public document, fetched only after `/state` answered 401.
-  // The authenticated shell is never attempted in that state (§16 Phase 6).
-  const [publicView, setPublicView] = useState({ status: 'loading', data: null, error: '' })
   const activeProbe = state.activeProbe || LOCAL_PROBE_ID
   const probe = probeEntry(state, activeProbe)
   const snapshot = probe.snapshot
@@ -197,20 +192,6 @@ export default function App() {
     loadSnapshot()
   }, [loadSnapshot])
 
-  // The public status document. It is anonymous, so it is fetched only when the
-  // state request said "authentication required": a 403 keeps the denied state,
-  // and a signed-in view never touches this route.
-  const loadPublicStatus = useCallback(async () => {
-    setPublicView((v) => ({ ...v, status: 'loading', error: '' }))
-    const result = await fetchPublicStatus()
-    const classified = classifyPublicStatus(result)
-    setPublicView({
-      status: classified.view,
-      data: classified.data || null,
-      error: classified.error || '',
-    })
-  }, [])
-
   // Start a fresh page after sign-in so the snapshot and every request use
   // the newly saved probe and credential.
   const signIn = useCallback(() => {
@@ -237,10 +218,6 @@ export default function App() {
   useEffect(() => {
     if (probe.needsSnapshot && !unauthenticated) loadSnapshot()
   }, [probe.needsSnapshot, unauthenticated, loadSnapshot])
-
-  useEffect(() => {
-    if (unauthenticated) loadPublicStatus()
-  }, [unauthenticated, loadPublicStatus])
 
   // The live stream. It opens only once a snapshot exists: SSE applies deltas to
   // the snapshot, and a delta with nothing to apply it to is not state. It opens
@@ -416,11 +393,9 @@ export default function App() {
       <PublicStatus
         reason={reason}
         error={probe.error}
-        view={publicView}
         now={now}
         rejected={Boolean(getToken())}
         onSignIn={signIn}
-        onRefresh={loadPublicStatus}
       />
     )
   }

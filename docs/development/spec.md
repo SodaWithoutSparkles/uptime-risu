@@ -1,5 +1,5 @@
 ---
-version: 0.4.0-alpha.3
+version: 0.4.0-alpha.4
 date: 2026-10-17
 status: Draft
 supersedes: reference/chat.md (v0.1, untracked)
@@ -683,6 +683,8 @@ For push monitors, the `max_age` window is a deadline, not an uncertainty: when 
 **Material clock steps are reported, not acted on.** To keep an adjustment visible, the daemon samples `(wall, monotonic)` on the staleness pass's cadence. When the two readings diverge by at least 2 seconds — `|Δwall − Δmono| >= 2s` — it logs a warning at `warn` level naming the direction and the measured delta, then re-baselines its sample. Reports are rate-limited to one per five minutes, measured on the monotonic axis. The warning is diagnostic only: it claims no cause, changes no monitor state, counter or transition, and is not a monitor observation. It is log-only; `GET /api/v1/warnings` reports configuration diagnostics, not runtime warnings.
 
 **Boot.** Persisted state is restored on startup and aged immediately, before the first snapshot is served and before any check is due. A resource whose last observation is older than its `max_age` is `UNKNOWN` in the first snapshot, whether or not its check was scheduled; a push monitor is `DOWN` with cause `deadline` instead (see the push monitor deadline above). Restoring a `DOWN` monitor as `UP` because its check has not run yet would report an observation the probe did not make.
+
+Record boot expiry at the observation timestamp plus `max_age`, bounded below by the open interval's start and the known start of the applicable configuration generation. Process expiries in deadline order, applying simultaneous expiries before reevaluating affected groups. A semantic configuration change while stopped takes effect at startup.
 
 **Staleness opens incidents.** A transition to `UNKNOWN` caused by expiry is treated like any other transition into a non-available state: it opens an incident under the same rules as `DOWN` does (§9.1), including the `result_class` diagnostic. Silence still suppresses delivery only and never suppresses incident creation (§9.1). An operator should not be able to lose a monitor by suspending the host.
 
