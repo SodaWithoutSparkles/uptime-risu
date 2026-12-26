@@ -108,6 +108,36 @@ export const demoPublicSnapshot = {
   })),
 };
 
+export function demoPublicBulkHistory(hours) {
+  const items = {};
+  for (const group of groups) {
+    const doc = demoHistory({ kind: 'group', id: group.id, hours });
+    items[group.id] = {
+      resource: doc.resource,
+      availability: doc.availability,
+      covered_seconds: doc.covered_seconds,
+      coverage: doc.coverage,
+      downsampled: false,
+      interval_bucket_seconds: 0,
+      intervals: doc.intervals,
+    };
+  }
+  for (const monitor of monitors.filter(item => item.published)) {
+    const doc = demoHistory({ kind: 'monitor', id: monitor.id, hours });
+    items[monitor.id] = {
+      resource: doc.resource,
+      interval_ms: monitor.interval_ms,
+      availability: doc.availability,
+      covered_seconds: doc.covered_seconds,
+      coverage: doc.coverage,
+      downsampled: false,
+      interval_bucket_seconds: 0,
+      intervals: doc.intervals,
+    };
+  }
+  return { window: { from: ago(hours), to: ago() }, cache_ttl_seconds: 30, items };
+}
+
 export const demoWarnings = [{
   id: 'stale.max_age_below_runtime', resource: 'webhook-delivery',
   path: 'monitors[7].max_age', message: 'The check can expire before the next result arrives.', suppressed: false,

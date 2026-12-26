@@ -286,7 +286,7 @@ func mergeRaw(l *loader, dst *rawTop, src *rawTop) {
 			copied.Tokens = append([]*rawToken(nil), src.Access.Tokens...)
 			dst.Access = &copied
 		} else {
-			mergeAccess(dst.Access, src.Access)
+			mergeAccess(l, dst.Access, src.Access)
 		}
 	}
 	if src.Retention != nil {

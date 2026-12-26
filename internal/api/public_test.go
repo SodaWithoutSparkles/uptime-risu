@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sodawithoutsparkles/uptime-risu/internal/config"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/model"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/store"
 )
@@ -1160,4 +1161,207 @@ func TestPublicIncidents(t *testing.T) {
 	if status != http.StatusOK {
 		t.Errorf("incidents with a junk bearer = %d, want 200; body=%s", status, raw)
 	}
+}
+
+func TestPublicBulkHistoryCacheAndBounds(t *testing.T) {
+	now := phase6Base
+	h := publicHistoryFixture()
+	provider := &fakeProvider{snap: phase6Snapshot()}
+	res := phase6Resolver()
+	srv := New(Deps{
+		Provider:      provider,
+		Authorizer:    res,
+		Authenticator: res,
+		Access:        res,
+		PublicStatus:  true,
+		History:       h,
+		Config:        &config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 30 * time.Second}},
+		Log:           discardLogger(),
+	})
+	srv.now = func() time.Time { return now }
+
+	// First request builds and caches; published resources only, no results or diagnostics.
+	status, raw, hdr := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("bulk history = %d, want 200; body=%s", status, raw)
+	}
+	if got := hdr.Get("Cache-Control"); got != "public, max-age=30" {
+		t.Errorf("Cache-Control = %q, want public, max-age=30", got)
+	}
+	for _, forbidden := range []string{"db-b", `"site"`, `"results"`, `"config_generation"`, `"error"`, `"metadata"`, `"latency_ms"`} {
+		if strings.Contains(string(raw), forbidden) {
+			t.Errorf("bulk history leaked %s: %s", forbidden, raw)
+		}
+	}
+	var doc publicBulkHistoryDocument
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode bulk history: %v", err)
+	}
+	if doc.CacheTTLSeconds != 30 {
+		t.Errorf("cache_ttl_seconds = %d, want 30", doc.CacheTTLSeconds)
+	}
+	if len(doc.Items) != 4 { // api, db-a, web, db (published only)
+		t.Fatalf("items = %d, want 4 (%v)", len(doc.Items), doc.Items)
+	}
+	if doc.Items["db"].Resource.Kind != "group" || doc.Items["api"].Resource.Kind != "monitor" || doc.Items["web"].Resource.Kind != "monitor" {
+		t.Errorf("unexpected resource kinds: db=%+v api=%+v web=%+v", doc.Items["db"].Resource, doc.Items["api"].Resource, doc.Items["web"].Resource)
+	}
+	if got := provider.callsMade(); got != 1 {
+		t.Fatalf("provider calls after miss = %d, want 1", got)
+	}
+
+	// Second request within TTL is a cache hit: no extra snapshot or history reads.
+	now = now.Add(10 * time.Second)
+	status, _, hdr = phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("cached bulk history = %d, want 200", status)
+	}
+	if got := hdr.Get("Cache-Control"); got != "public, max-age=20" {
+		t.Errorf("Cache-Control on hit = %q, want public, max-age=20", got)
+	}
+	if got := provider.callsMade(); got != 1 {
+		t.Errorf("provider calls after cache hit = %d, want 1", got)
+	}
+
+	// After TTL expires, rebuild runs once more.
+	now = now.Add(25 * time.Second)
+	status, _, _ = phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("expired bulk history = %d, want 200", status)
+	}
+	if got := provider.callsMade(); got != 2 {
+		t.Errorf("provider calls after expiry = %d, want 2", got)
+	}
+
+	// SetConfig clears cache immediately even inside TTL.
+	srv.SetConfig(&config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 30 * time.Second}})
+	status, _, _ = phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("post-reload bulk history = %d, want 200", status)
+	}
+	if got := provider.callsMade(); got != 3 {
+		t.Errorf("provider calls after SetConfig = %d, want 3", got)
+	}
+
+	// TTL=0 disables caching completely.
+	srv.SetConfig(&config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 0}})
+	status, _, hdr = phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", "")
+	if status != http.StatusOK || hdr.Get("Cache-Control") != "no-store" {
+		t.Fatalf("ttl=0 bulk history = %d Cache-Control=%q, want 200 no-store", status, hdr.Get("Cache-Control"))
+	}
+	status, _, _ = phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("ttl=0 second bulk history = %d, want 200", status)
+	}
+	if got := provider.callsMade(); got != 5 {
+		t.Errorf("provider calls with ttl=0 = %d, want 5", got)
+	}
+
+	// Bad window and request body are 400; disabled public view is 404.
+	if st, _, _ := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=90d", "", ""); st != http.StatusBadRequest {
+		t.Errorf("invalid window = %d, want 400", st)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=24h", strings.NewReader("{}"))
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("Connection") != "close" {
+		t.Errorf("body-bearing bulk request = %d Connection=%q, want 400 close", rec.Code, rec.Header().Get("Connection"))
+	}
+	srv.SetPublicStatus(false)
+	if st, _, _ := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=24h", "", ""); st != http.StatusNotFound {
+		t.Errorf("disabled bulk history = %d, want 404", st)
+	}
+}
+
+func TestPublicBulkHistorySingleflightAndReloadRace(t *testing.T) {
+	t.Run("coalesces concurrent misses", func(t *testing.T) {
+		release := make(chan struct{})
+		entered := make(chan struct{}, 4)
+		h := publicHistoryFixture()
+		h.holdLastBefore = release
+		h.lastBeforeEntered = entered
+
+		provider := &fakeProvider{snap: phase6Snapshot()}
+		res := phase6Resolver()
+		srv := New(Deps{
+			Provider:      provider,
+			Authorizer:    res,
+			Authenticator: res,
+			Access:        res,
+			PublicStatus:  true,
+			History:       h,
+			Config:        &config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 30 * time.Second}},
+			Log:           discardLogger(),
+		})
+		srv.now = func() time.Time { return phase6Base }
+
+		results := make(chan int, 3)
+		for range 3 {
+			go func() {
+				rec := httptest.NewRecorder()
+				srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil))
+				results <- rec.Code
+			}()
+		}
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("leader never reached history read")
+		}
+		time.Sleep(20 * time.Millisecond)
+		close(release)
+		for range 3 {
+			if code := <-results; code != http.StatusOK {
+				t.Errorf("coalesced request = %d, want 200", code)
+			}
+		}
+		if got := provider.callsMade(); got != 1 {
+			t.Errorf("provider calls during singleflight = %d, want 1", got)
+		}
+	})
+
+	t.Run("reload mid-flight does not cache stale result", func(t *testing.T) {
+		release := make(chan struct{})
+		entered := make(chan struct{}, 4)
+		h := publicHistoryFixture()
+		h.holdLastBefore = release
+		h.lastBeforeEntered = entered
+
+		provider := &fakeProvider{snap: phase6Snapshot()}
+		res := phase6Resolver()
+		srv := New(Deps{
+			Provider:      provider,
+			Authorizer:    res,
+			Authenticator: res,
+			Access:        res,
+			PublicStatus:  true,
+			History:       h,
+			Config:        &config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 30 * time.Second}},
+			Log:           discardLogger(),
+		})
+		srv.now = func() time.Time { return phase6Base }
+
+		done := make(chan int, 1)
+		go func() {
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/status/history?window=1h", nil))
+			done <- rec.Code
+		}()
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("leader never reached history read")
+		}
+		srv.SetConfig(&config.Config{Access: config.Access{PublicStatus: true, PublicStatusCacheTTL: 30 * time.Second}})
+		close(release)
+		if code := <-done; code != http.StatusOK {
+			t.Fatalf("leader request = %d, want 200", code)
+		}
+		if st, _, _ := phase6Do(t, srv, http.MethodGet, "/api/v1/status/history?window=1h", "", ""); st != http.StatusOK {
+			t.Fatalf("post-reload request = %d, want 200", st)
+		}
+		if got := provider.callsMade(); got != 2 {
+			t.Errorf("provider calls after mid-flight SetConfig = %d, want 2", got)
+		}
+	})
 }

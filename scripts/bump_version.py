@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """Apply one version number everywhere the project records it.
 
-This script is invoked by `.github/workflows/release.yml`, which is the sole
-writer of `version.txt`. Humans must not hand-edit `version.txt` (or the other
-targets below): a release is made by running this script and committing the
-result, so that every recorded version moves together.
+Run this script before committing a release bump (for example,
+`chore(release): release 0.4.0-alpha.2`). `.github/workflows/release.yml`
+checks that all targets match `version.txt` before tagging and publishing.
 
 Usage:
     python3 scripts/bump_version.py VERSION [--root DIR]
 
 VERSION is `MAJOR.MINOR.PATCH`, with or without a leading `v`, optionally
 followed by `-(alpha|beta|rc).N` -- the same tag set as `cliff.toml`'s
-`tag_pattern`, since the release workflow feeds `git cliff --bumped-version`
-straight into this script. MAJOR, MINOR and PATCH have no leading zeros
+`tag_pattern`. MAJOR, MINOR and PATCH have no leading zeros
 (`0`, or `1`-`9` then digits), so `0.3.0`, `v1.2.3` and `1.0.0-rc.1` are valid
 but `01.2.3`, `1.2.03` and `1.2.3-extra` are not; the prerelease counter is
 any run of digits, so `1.2.3-rc.01` is accepted too.
@@ -20,6 +18,7 @@ any run of digits, so `1.2.3-rc.01` is accepted too.
 Targets rewritten (and nothing else):
     version.txt              the whole file, exactly "<version>\\n"
     panel/package.json       the single top-level "version" entry
+    panel/package-lock.json  lockfile and root package versions
     internal/cli/cli.go      `Version = "..."` in the build-info var block
     docs/**/*.md             the `version:` line of an existing front matter
 
@@ -30,6 +29,7 @@ state, so the script fails before writing anything rather than skipping.
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -114,6 +114,25 @@ def plan_package_json(root, version):
     return Edit(path, root, match.group(2), text, new_text)
 
 
+def plan_package_lock(root, version):
+    path = root / "panel" / "package-lock.json"
+    text = read_text(path)
+    try:
+        lock = json.loads(text)
+        previous = lock["version"]
+        if lock["packages"][""]["version"] != previous:
+            raise RepoStateError("panel/package-lock.json: inconsistent root versions")
+        lock["version"] = lock["packages"][""]["version"] = version
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RepoStateError("panel/package-lock.json: invalid npm lockfile") from exc
+    # npm writes two-space JSON. Avoid unrelated formatting changes by replacing
+    # only the two version strings and checking the resulting object.
+    updated = text.replace(f'"version": "{previous}"', f'"version": "{version}"', 2)
+    if json.loads(updated) != lock:
+        raise RepoStateError("panel/package-lock.json: cannot locate both root versions")
+    return Edit(path, root, previous, text, updated)
+
+
 def plan_cli_go(root, version):
     path = root / "internal" / "cli" / "cli.go"
     text = read_text(path)
@@ -194,6 +213,7 @@ def collect_edits(root, version):
     edits = [
         plan_version_txt(root, version),
         plan_package_json(root, version),
+        plan_package_lock(root, version),
         plan_cli_go(root, version),
     ]
     edits.extend(plan_docs(root, version))
@@ -203,7 +223,7 @@ def collect_edits(root, version):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="bump_version.py",
-        description="Apply one version everywhere it is recorded (release workflow only).",
+        description="Apply one version everywhere it is recorded.",
     )
     parser.add_argument(
         "version",

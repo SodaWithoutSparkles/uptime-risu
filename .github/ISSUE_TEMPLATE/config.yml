@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security concern privately
+    url: https://github.com/sodawithoutsparkles/uptime-risu/security/policy
+    about: Read the security policy before sharing vulnerability details or reporting a leaked credential.
+  - name: Setup and configuration
+    url: https://github.com/sodawithoutsparkles/uptime-risu/blob/main/docs/README.md
+    about: Find installation instructions, configuration examples, and troubleshooting references.

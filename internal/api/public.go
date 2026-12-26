@@ -9,10 +9,12 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sodawithoutsparkles/uptime-risu/internal/config"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/engine"
+	"github.com/sodawithoutsparkles/uptime-risu/internal/history"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/model"
 	"github.com/sodawithoutsparkles/uptime-risu/internal/store"
 )
@@ -35,6 +37,9 @@ const (
 	// is a memory-exhaustion surface on the one history route that needs no
 	// credential (§4.4, D9.3).
 	defaultMaxPublicHistory = 32
+	// maxPublicBulkResources bounds the number of published resources returned
+	// by a single GET /api/v1/status/history request.
+	maxPublicBulkResources = 200
 	// publicHistoryCapacityType is the stable error token of the 503 refusal.
 	publicHistoryCapacityType = "history_capacity"
 
@@ -873,4 +878,319 @@ func (s *Server) handlePublicStatus(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(doc); err != nil {
 		s.log.Error("write public status", "error", err)
 	}
+}
+
+type publicBulkHistoryDocument struct {
+	Window          historyWindow                    `json:"window"`
+	CacheTTLSeconds int64                            `json:"cache_ttl_seconds"`
+	Items           map[string]publicBulkHistoryItem `json:"items"`
+}
+
+type publicBulkHistoryItem struct {
+	Resource              historyResource   `json:"resource"`
+	IntervalMS            int64             `json:"interval_ms,omitempty"`
+	Availability          *float64          `json:"availability"`
+	CoveredSeconds        int64             `json:"covered_seconds"`
+	Coverage              float64           `json:"coverage"`
+	Downsampled           bool              `json:"downsampled"`
+	IntervalBucketSeconds int64             `json:"interval_bucket_seconds"`
+	Truncated             bool              `json:"truncated,omitempty"`
+	Intervals             []historyInterval `json:"intervals"`
+}
+
+type publicHistoryCacheEntry struct {
+	body      []byte
+	expiresAt time.Time
+}
+
+type publicHistoryFlight struct {
+	done       chan struct{}
+	body       []byte
+	expiresAt  time.Time
+	status     int
+	retryAfter string
+	errBody    []byte
+}
+
+// publicHistoryCache holds pre-encoded bulk responses for the fixed preset
+// windows and coalesces concurrent misses per window.
+type publicHistoryCache struct {
+	mu         sync.Mutex
+	generation uint64
+	entries    map[string]publicHistoryCacheEntry
+	inflight   map[string]*publicHistoryFlight
+}
+
+func (c *publicHistoryCache) clear() {
+	c.mu.Lock()
+	c.generation++
+	c.entries = nil
+	c.inflight = nil
+	c.mu.Unlock()
+}
+
+func (c *publicHistoryCache) lookupOrClaim(key string, now time.Time) (hit *publicHistoryCacheEntry, wait *publicHistoryFlight, leader *publicHistoryFlight, gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry, ok := c.entries[key]; ok && now.Before(entry.expiresAt) {
+		copied := entry
+		return &copied, nil, nil, c.generation
+	}
+	if flight, ok := c.inflight[key]; ok {
+		return nil, flight, nil, c.generation
+	}
+	if c.inflight == nil {
+		c.inflight = make(map[string]*publicHistoryFlight)
+	}
+	flight := &publicHistoryFlight{done: make(chan struct{})}
+	c.inflight[key] = flight
+	return nil, nil, flight, c.generation
+}
+
+func (c *publicHistoryCache) finish(key string, flight *publicHistoryFlight, gen uint64, cache bool) {
+	c.mu.Lock()
+	if cache && c.generation == gen && len(flight.body) > 0 {
+		if c.entries == nil {
+			c.entries = make(map[string]publicHistoryCacheEntry)
+		}
+		c.entries[key] = publicHistoryCacheEntry{body: flight.body, expiresAt: flight.expiresAt}
+	}
+	if c.inflight[key] == flight {
+		delete(c.inflight, key)
+	}
+	close(flight.done)
+	c.mu.Unlock()
+}
+
+func parsePublicBulkWindow(raw string) (key string, span time.Duration, ok bool) {
+	switch raw {
+	case "", "24h":
+		return "24h", 24 * time.Hour, true
+	case "1h":
+		return "1h", time.Hour, true
+	case "6h":
+		return "6h", 6 * time.Hour, true
+	case "7d":
+		return "7d", 7 * 24 * time.Hour, true
+	case "30d":
+		return "30d", 30 * 24 * time.Hour, true
+	default:
+		return "", 0, false
+	}
+}
+
+func (s *Server) publicStatusCacheTTL() time.Duration {
+	cfg := s.currentConfig()
+	if cfg == nil {
+		return config.DefaultPublicStatusCacheTTL
+	}
+	return cfg.Access.PublicStatusCacheTTL
+}
+
+// handlePublicBulkHistory answers GET /api/v1/status/history?window=24h:
+// intervals for all published resources in one bounded, TTL-cached response.
+func (s *Server) handlePublicBulkHistory(w http.ResponseWriter, r *http.Request) {
+	hasBody := declaresRequestBody(r)
+	if hasBody && !publicHistoryBodyBoundApplied(r) {
+		w.Header().Set("Connection", "close")
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(PublicHistoryBodyReadTimeout))
+	}
+	if !s.publicStatus.Load() {
+		http.NotFound(w, r)
+		return
+	}
+	if hasBody {
+		http.Error(w, "request body not allowed", http.StatusBadRequest)
+		return
+	}
+	windowKey, span, ok := parsePublicBulkWindow(r.URL.Query().Get("window"))
+	if !ok {
+		http.Error(w, "invalid window: want 1h, 6h, 24h, 7d or 30d", http.StatusBadRequest)
+		return
+	}
+	if s.history == nil {
+		http.Error(w, "history unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	bounded := newDeadlineResponseWriter(w, publicHistoryWriteTimeout)
+	defer bounded.clearWriteDeadline()
+	w = bounded
+
+	ttl := s.publicStatusCacheTTL()
+	if ttl <= 0 {
+		if !s.acquirePublicHistorySlot() {
+			writePublicHistoryCapacity(w)
+			return
+		}
+		defer s.releasePublicHistorySlot()
+		body, status, retryAfter, errBody := s.buildPublicBulkHistory(r.Context(), span, 0)
+		writePublicBulkResult(w, body, status, retryAfter, errBody, "no-store")
+		return
+	}
+
+	now := s.now().UTC()
+	hit, wait, leader, gen := s.bulkHistory.lookupOrClaim(windowKey, now)
+	if hit != nil {
+		writePublicBulkResult(w, hit.body, http.StatusOK, "", nil, bulkCacheControl(hit.expiresAt, now))
+		return
+	}
+	if wait != nil {
+		select {
+		case <-wait.done:
+			cc := "no-store"
+			if wait.status == http.StatusOK {
+				cc = bulkCacheControl(wait.expiresAt, s.now().UTC())
+			}
+			writePublicBulkResult(w, wait.body, wait.status, wait.retryAfter, wait.errBody, cc)
+		case <-r.Context().Done():
+		}
+		return
+	}
+
+	if !s.acquirePublicHistorySlot() {
+		leader.status = http.StatusServiceUnavailable
+		leader.retryAfter = "5"
+		leader.errBody = mustJSONError(publicHistoryCapacityType, "too many concurrent history requests; retry after the indicated delay")
+		s.bulkHistory.finish(windowKey, leader, gen, false)
+		writePublicBulkResult(w, nil, leader.status, leader.retryAfter, leader.errBody, "no-store")
+		return
+	}
+	leader.body, leader.status, leader.retryAfter, leader.errBody = s.buildPublicBulkHistory(r.Context(), span, ttl)
+	s.releasePublicHistorySlot()
+
+	cacheable := leader.status == http.StatusOK
+	if cacheable {
+		leader.expiresAt = s.now().UTC().Add(ttl)
+	}
+	s.bulkHistory.finish(windowKey, leader, gen, cacheable)
+	cc := "no-store"
+	if cacheable {
+		cc = bulkCacheControl(leader.expiresAt, s.now().UTC())
+	}
+	writePublicBulkResult(w, leader.body, leader.status, leader.retryAfter, leader.errBody, cc)
+}
+
+func bulkCacheControl(expiresAt, now time.Time) string {
+	remaining := int(expiresAt.Sub(now) / time.Second)
+	if remaining < 0 {
+		remaining = 0
+	}
+	return "public, max-age=" + strconv.Itoa(remaining)
+}
+
+func mustJSONError(errType, message string) []byte {
+	body, _ := json.Marshal(historyErrorDocument{Error: historyError{Type: errType, Message: message}})
+	return body
+}
+
+func writePublicBulkResult(w http.ResponseWriter, body []byte, status int, retryAfter string, errBody []byte, cacheControl string) {
+	if retryAfter != "" {
+		w.Header().Set("Retry-After", retryAfter)
+	}
+	if cacheControl != "" {
+		w.Header().Set("Cache-Control", cacheControl)
+	}
+	if status == http.StatusOK {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_, _ = w.Write(body)
+		return
+	}
+	if len(errBody) > 0 {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = w.Write(errBody)
+		return
+	}
+	http.Error(w, "history unavailable", status)
+}
+
+func (s *Server) buildPublicBulkHistory(ctx context.Context, span time.Duration, ttl time.Duration) (body []byte, status int, retryAfter string, errBody []byte) {
+	snap, err := s.provider.Snapshot(ctx)
+	if err != nil {
+		s.log.Error("public bulk history snapshot failed", "error", err)
+		return nil, http.StatusServiceUnavailable, "", nil
+	}
+
+	type target struct {
+		kind       model.ResourceKind
+		id         string
+		intervalMS int64
+	}
+	// Monitors overwrite groups on ID collision, matching handlePublicStatus.
+	byID := make(map[string]target, len(snap.Groups)+len(snap.Monitors))
+	for _, g := range snap.Groups {
+		if g.Published {
+			byID[g.ID] = target{kind: model.KindGroup, id: g.ID}
+		}
+	}
+	for _, m := range snap.Monitors {
+		if m.Published {
+			byID[m.ID] = target{kind: model.KindMonitor, id: m.ID, intervalMS: m.Interval.Milliseconds()}
+		}
+	}
+	if len(byID) > maxPublicBulkResources {
+		return nil, http.StatusUnprocessableEntity, "", mustJSONError(
+			"too_many_resources",
+			"published resource count exceeds bulk history limit; query per resource",
+		)
+	}
+
+	to := s.now().UTC().Truncate(time.Second)
+	from := to.Add(-span)
+	win := history.Window{From: from, To: to}
+	doc := publicBulkHistoryDocument{
+		Window:          historyWindow{From: store.FormatTime(from), To: store.FormatTime(to)},
+		CacheTTLSeconds: int64(ttl / time.Second),
+		Items:           make(map[string]publicBulkHistoryItem, len(byID)),
+	}
+
+	for id, t := range byID {
+		prev, err := s.history.LastTransitionBefore(ctx, t.kind, id, from)
+		if err != nil {
+			s.logHistoryError("last transition", t.kind, id, err)
+			return nil, http.StatusServiceUnavailable, "", nil
+		}
+		rows, err := s.history.TransitionsBetween(ctx, t.kind, id, from, to, maxHistoryTransitions)
+		if err != nil {
+			s.logHistoryError("transitions", t.kind, id, err)
+			return nil, http.StatusServiceUnavailable, "", nil
+		}
+		if len(rows) >= maxHistoryTransitions {
+			doc.Items[id] = publicBulkHistoryItem{
+				Resource:   historyResource{ID: id, Kind: string(t.kind)},
+				IntervalMS: t.intervalMS,
+				Truncated:  true,
+				Intervals:  []historyInterval{},
+			}
+			continue
+		}
+		sortTransitions(rows)
+		summary := history.FromTransitions(prev, rows, nil, win)
+		intervals := make([]historyInterval, 0, len(summary.Intervals))
+		for _, iv := range summary.Intervals {
+			intervals = append(intervals, historyInterval{
+				State: string(iv.State),
+				From:  store.FormatTime(iv.From),
+				To:    store.FormatTime(iv.To),
+			})
+		}
+		doc.Items[id] = publicBulkHistoryItem{
+			Resource:              historyResource{ID: id, Kind: string(t.kind)},
+			IntervalMS:            t.intervalMS,
+			Availability:          summary.Availability,
+			CoveredSeconds:        summary.CoveredSeconds,
+			Coverage:              summary.Coverage,
+			Downsampled:           summary.Downsampled,
+			IntervalBucketSeconds: summary.IntervalBucketSeconds,
+			Intervals:             intervals,
+		}
+	}
+
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		s.log.Error("encode public bulk history", "error", err)
+		return nil, http.StatusServiceUnavailable, "", nil
+	}
+	return encoded, http.StatusOK, "", nil
 }

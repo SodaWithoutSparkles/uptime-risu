@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a problem with a check, alert, dashboard, CLI, or documentation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. For a suspected vulnerability or leaked secret, follow the [security policy](https://github.com/sodawithoutsparkles/uptime-risu/security/policy).
+        Replace tokens, webhook URLs, internal hostnames, IP addresses, and personal paths with examples. Keep raw logs, full configs, and databases private.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Run `risud -version` or `risu version`. For a docs issue, link to the affected page.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, CPU architecture, and installation method. For dashboard issues, include the browser and panel version.
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal example with fictional targets if configuration matters.
+      placeholder: |
+        1. Configure a monitor for example.com.
+        2. Restart the daemon.
+        3. Open the monitor in the panel.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: What did you expect, what happened, and how often?
+    validations:
+      required: true

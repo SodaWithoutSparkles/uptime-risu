@@ -1,19 +1,6 @@
-# Release only the current main tip after its push CI succeeds.
-#
-# Version source: `version.txt`, written ONLY by this workflow through
-# `scripts/bump_version.py`. The bumped version is derived from the previous
-# tag with git-cliff (conventional-commit rules in `cliff.toml`); when no
-# matching release tag exists yet the first release is bootstrapped at the
-# current `version.txt`, because `git cliff --bumped-version` cannot see a
-# history to bump from.
-#
-# The bump commit (`chore(release): release vX.Y.Z`) is skipped by the guard
-# below and by `cliff.toml`, so re-running this workflow on its own output is a
-# no-op and the release commit itself never counts as a change.
-#
-# Build the panel from the release source before cross-compiling risud.
-# Use the same generated files for the standalone GitHub Release asset.
-
+# A successful push CI run on main publishes a release when version.txt names
+# a new semver tag (alpha, beta, rc, or stable) that does not yet exist and is
+# not behind any existing release tag. Never push a commit back to main.
 name: release
 
 on:
@@ -44,7 +31,7 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: skip superseded builds and release commits
+      - name: skip superseded builds
         id: guard
         env:
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -55,92 +42,78 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "$(git log -1 --format=%s)" == chore\(release\)* ]]; then
-            echo "release commit; skipping"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
+      - name: select release tag
+        id: version
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          next="$(python3 scripts/alpha_tag.py)"
+          if [[ -z "$next" ]]; then
+            echo "version.txt is already tagged"
+            exit 0
+          fi
+          case "$next" in
+            *-alpha.*)
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+              echo "alpha=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *-beta.*|*-rc.*)
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+              echo "alpha=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "prerelease=false" >> "$GITHUB_OUTPUT"
+              echo "alpha=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: verify version consistency
+        if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from bump_version import collect_edits
+          want = sys.argv[1].removeprefix("v")
+          stale = [e.display for e in collect_edits(Path("."), want) if e.changed]
+          if stale:
+              raise SystemExit("version files out of sync with version.txt: " + ", ".join(stale))
+          ' "$NEXT"
+
       - uses: actions/setup-go@v5
+        if: steps.version.outputs.release == 'true'
         with:
           go-version-file: go.mod
           check-latest: true
           cache: true
 
       - name: install git-cliff
+        if: steps.version.outputs.release == 'true' && !endsWith(steps.version.outputs.next, '-alpha.1')
         uses: taiki-e/install-action@git-cliff
-
-      - name: compute next version
-        id: version
-        if: steps.guard.outputs.skip != 'true'
-        run: |
-          set -euo pipefail
-          base="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' | head -n1 || true)"
-          if [ -n "$base" ]; then
-            next="$(git cliff --bumped-version)"
-            if [ "$next" = "$base" ]; then
-              echo "no releasable commits since $base"
-              echo "release=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          else
-            # Bootstrap: the current version.txt is the first release.
-            next="v$(tr -d '[:space:]' < version.txt)"
-          fi
-          case "$next" in v*) ;; *) next="v$next" ;; esac
-          echo "next=$next" >> "$GITHUB_OUTPUT"
-          echo "release=true" >> "$GITHUB_OUTPUT"
 
       - name: generate release notes
         if: steps.version.outputs.release == 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
-        run: git cliff --unreleased --tag "$NEXT" --strip header -o "$RUNNER_TEMP/notes.md"
-
-      - name: bump version
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: python3 scripts/bump_version.py "$NEXT"
-
-      - name: verify consistency
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
+          ALPHA: ${{ steps.version.outputs.alpha }}
         run: |
           set -euo pipefail
-          git diff --stat
-          want="${NEXT#v}"
-          got="$(tr -d '\r\n' < version.txt)"
-          if [ "$got" != "$want" ]; then
-            echo "version.txt is '$got', expected '$want'"
-            exit 1
-          fi
-
-      - name: configure git
-        if: steps.version.outputs.release == 'true'
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: commit version bump
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: |
-          set -euo pipefail
-          # Only the files bump_version.py owns. bin/ is gitignored and the
-          # notes live in $RUNNER_TEMP, so neither can be staged here.
-          git add version.txt panel/package.json internal/cli/cli.go \
-            docs/*.md docs/**/*.md
-          if git diff --cached --quiet; then
-            # Bootstrap case: with no tag yet, NEXT is the current version.txt,
-            # so the bump is a no-op and this release tags HEAD as it stands.
-            echo "no version change to commit; tagging HEAD"
+          if [[ "$ALPHA" == "true" ]]; then
+            cp scripts/alpha-notes.md "$RUNNER_TEMP/notes.md"
+            if [[ "$NEXT" != *-alpha.1 ]]; then
+              printf '\n' >> "$RUNNER_TEMP/notes.md"
+              git cliff --unreleased --tag "$NEXT" >> "$RUNNER_TEMP/notes.md"
+            fi
           else
-            git commit -m "chore(release): release $NEXT"
+            git cliff --unreleased --tag "$NEXT" > "$RUNNER_TEMP/notes.md"
           fi
 
       - uses: actions/setup-node@v4
@@ -158,59 +131,48 @@ jobs:
           make panel
           tar -czf "$RUNNER_TEMP/risu-panel.tar.gz" LICENSE NOTICE -C panel/dist .
 
-      # After the commit: the tree is clean, so the stamp carries the commit
-      # hash and no -dirty marker -- which the next step asserts.
-      - name: build release binaries
+      - name: build and verify release binaries
         if: steps.version.outputs.release == 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
         run: |
           set -euo pipefail
           make cross
-          version="$(./bin/risu-linux-amd64 version)"
-          echo "risu:  $version"
-          echo "risud: $(./bin/risud-linux-amd64 -version)"
-          case "$version" in
-            *-dirty*)
-              echo "release binaries are stamped -dirty: $version"
-              exit 1
-              ;;
-          esac
-          if ! printf '%s' "$version" | grep -Eq '(^| )v[0-9]+\.[0-9]+\.[0-9]+ - [0-9a-f]{7,40}$'; then
-            echo "release binaries are not stamped with a clean commit: $version"
-            exit 1
-          fi
+          stamp="$NEXT - $(git rev-parse --short HEAD)"
+          test "$(./bin/risu-linux-amd64 version)" = "risu $stamp"
+          test "$(./bin/risud-linux-amd64 -version)" = "risud $stamp"
+          cp LICENSE NOTICE "$RUNNER_TEMP/risu-panel.tar.gz" bin/
+          cd bin
+          sha256sum LICENSE NOTICE risu-panel.tar.gz risu{,d,c}-linux-{amd64,arm64} > SHA256SUMS
+          sha256sum --check SHA256SUMS
 
-      - name: tag
+      - name: tag and push
         if: steps.version.outputs.release == 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
         run: |
           set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$NEXT" -m "$NEXT"
+          git push origin "refs/tags/$NEXT"
 
-      - name: push
-        if: steps.version.outputs.release == 'true'
-        env:
-          NEXT: ${{ steps.version.outputs.next }}
-        run: |
-          set -euo pipefail
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/$NEXT"
-
-      - name: create GitHub release
+      - name: publish GitHub release
+        working-directory: bin
         if: steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEXT: ${{ steps.version.outputs.next }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           set -euo pipefail
+          flags=(--latest=true)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            flags=(--prerelease --latest=false)
+          fi
           gh release create "$NEXT" \
             --title "$NEXT" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            --verify-tag \
-            LICENSE NOTICE \
-            "$RUNNER_TEMP/risu-panel.tar.gz" \
-            bin/risud-linux-amd64 \
-            bin/risu-linux-amd64 \
-            bin/risuc-linux-amd64 \
-            bin/risud-linux-arm64 \
-            bin/risu-linux-arm64 \
-            bin/risuc-linux-arm64
+            --verify-tag "${flags[@]}" \
+            LICENSE NOTICE SHA256SUMS risu-panel.tar.gz \
+            risu{,d,c}-linux-{amd64,arm64}

@@ -1,6 +1,5 @@
 # references
 /reference/
-/reference/
 tmp/
 temp/
 
@@ -9,7 +8,11 @@ agent/
 
 # Actual config (repo root only: examples/config.d/ stays tracked)
 /config.yaml
+/risu.yaml
 /config.d/
+/data/
+/backups/
+/risu.db*
 
 
 # If you prefer the allow list template instead of the deny list, see community template:

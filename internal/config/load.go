@@ -326,6 +326,7 @@ func (l *loader) attachSources(top *rawTop, root *yaml.Node, file string) {
 	if top.Access != nil {
 		access := mapValue(root, "access")
 		top.Access.src = access
+		top.Access.file = file
 		tokens := mapValue(access, "tokens")
 		for i, tok := range top.Access.Tokens {
 			if tok == nil {

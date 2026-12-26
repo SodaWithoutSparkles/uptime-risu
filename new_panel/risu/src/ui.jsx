@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { age, checkType, dateLabel, displayName, historyBars, latency, stateInfo } from './model.js';
+import { age, barVisualShares, checkType, dateLabel, displayName, duration, historyBars, latency, STATE_ORDER, stateInfo } from './model.js';
 import { errorMessage } from './api.js';
 
 export function Icon({ name, className = '' }) {
@@ -80,12 +80,40 @@ export function ResourceName({ resource, kind = resource.kind || 'monitor', href
   return href ? <a className="resource-name" href={href} title={`${displayName(resource)} · ${type}`}>{text}</a> : <span className="resource-name">{text}</span>;
 }
 
-export function HistoryStrip({ history, compact = false }) {
-  const bins = historyBars(history, compact ? 24 : 48);
-  return <div className={`history-strip${compact ? ' compact' : ''}`} role="img"
-    aria-label={`Status history from ${dateLabel(history.window.from)} to ${dateLabel(history.window.to)}`}>
-    {bins.map(bin => <span key={bin.from} className={`history-bar bar-${stateInfo(bin.state).tone}`}
-      title={`${dateLabel(bin.from)} – ${dateLabel(bin.to)} · ${bin.states.map(state => stateInfo(state).label).join(', ') || 'Unknown'}`} />)}
+function mixedBarStyle(bin) {
+  if (!bin.shares || bin.states.length <= 1) return undefined;
+  const stops = [];
+  let offset = 0;
+  for (const [state, share] of barVisualShares(bin.shares)) {
+    const start = (offset * 100).toFixed(2);
+    offset += share;
+    const end = (offset * 100).toFixed(2);
+    stops.push(`var(--bar-${stateInfo(state).tone}) ${start}% ${end}%`);
+  }
+  return { background: `linear-gradient(to top, ${stops.join(', ')})` };
+}
+
+function barTitle(bin) {
+  const range = `${dateLabel(bin.from)} – ${dateLabel(bin.to)}`;
+  if (!bin.shares) return `${range} · ${bin.states.map(state => stateInfo(state).label).join(', ') || 'Unknown'}`;
+  const parts = STATE_ORDER.filter(state => bin.counts[state] > 0).map(state => {
+    const pct = (bin.shares[state] * 100).toFixed(bin.shares[state] < 0.01 ? 2 : 1);
+    return `${stateInfo(state).label} ${duration(Math.max(1, Math.round(bin.counts[state] / 1000)))} (${pct}%)`;
+  });
+  return `${range} · ${parts.join(', ') || 'Unknown'}`;
+}
+
+export function HistoryStrip({ history, bins: providedBins, compact = false, pills = false }) {
+  const bins = providedBins || historyBars(history, compact ? 24 : 48);
+  const from = bins[0]?.from ?? history?.window?.from;
+  const to = bins.at(-1)?.to ?? history?.window?.to;
+  return <div className={`history-strip${compact ? ' compact' : ''}${pills ? ' pills' : ''}`} role="img"
+    aria-label={`Status history from ${dateLabel(from)} to ${dateLabel(to)}`}>
+    {bins.map(bin => {
+      const style = mixedBarStyle(bin);
+      return <span key={bin.from} className={`history-bar${style ? '' : ` bar-${stateInfo(bin.state).tone}`}`}
+        style={style} title={barTitle(bin)} />;
+    })}
   </div>;
 }
 

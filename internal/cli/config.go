@@ -297,8 +297,9 @@ type destinationView struct {
 }
 
 type accessView struct {
-	PublicStatus bool        `yaml:"public_status"`
-	Tokens       []tokenView `yaml:"tokens,omitempty"`
+	PublicStatus         bool        `yaml:"public_status"`
+	PublicStatusCacheTTL string      `yaml:"public_status_cache_ttl"`
+	Tokens               []tokenView `yaml:"tokens,omitempty"`
 }
 
 // tokenView names the credential and its source. The secret itself is never a
@@ -549,8 +550,9 @@ func notificationsViewOf(n *config.Notifications, reveal bool) notificationsView
 
 func accessViewOf(a config.Access, reveal bool) accessView {
 	v := accessView{
-		PublicStatus: a.PublicStatus,
-		Tokens:       make([]tokenView, 0, len(a.Tokens)),
+		PublicStatus:         a.PublicStatus,
+		PublicStatusCacheTTL: a.PublicStatusCacheTTL.String(),
+		Tokens:               make([]tokenView, 0, len(a.Tokens)),
 	}
 	for _, t := range a.Tokens {
 		tv := tokenView{

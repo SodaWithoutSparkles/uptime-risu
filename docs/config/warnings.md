@@ -1,5 +1,5 @@
 ---
-version: 0.3.0
+version: 0.4.0-alpha.2
 ---
 
 [Docs map](../README.md) → [Configuration](../config.md) → warnings
