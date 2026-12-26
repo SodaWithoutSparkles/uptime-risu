@@ -6,8 +6,9 @@ GO ?= $(shell command -v go 2>/dev/null || printf '%s' /usr/local/go/bin/go)
 BIN ?= bin
 BINARIES := risud risu risuc
 
-# Build metadata stamped into internal/cli at link time. version.txt is the
-# source of the version; the release workflow is its only writer.
+# Build metadata stamped into internal/cli at link time. Update version.txt
+# with scripts/bump_version.py before promoting a release; release.yml verifies
+# it matches the other version files and publishes the tag.
 VERSION := $(strip $(file <version.txt))
 ifeq ($(strip $(VERSION)),)
 $(error version.txt is missing or empty)
@@ -45,7 +46,7 @@ race:
 
 # Rebuild the static panel into panel/dist, which panel/embed.go embeds in risud.
 panel:
-	cd panel && ./node_modules/.bin/vite build
+	bun run --bun --cwd panel build
 
 # Cross-compiled release binaries. CGO is disabled so modernc.org/sqlite is
 # pure Go and the result is a static binary on both architectures.

@@ -6,19 +6,19 @@ daemon binary.
 ## Build
 
 ```sh
-npm ci                            # install locked dependencies with Node.js 24
-npm run build                     # writes ./dist
+bun install --frozen-lockfile     # install locked dependencies with Bun 1.3.14+
+bun run build                     # writes ./dist
 ```
 
 `panel/embed.go` embeds the generated `dist/` directory. Build it before
 compiling or testing the daemon from a fresh checkout. Git ignores both
 `node_modules/` and `dist/`.
 
-The pure state logic has a test file that needs no framework — Node's built-in
-runner, no dependency:
+The pure state logic has tests using Bun's built-in runner with no extra test
+dependency:
 
 ```sh
-node --test "src/**/*.test.mjs"   # or: npm test
+bun test src/                     # or: bun run test
 go test ./panel                   # the embedded-file handler's contract
 ```
 
@@ -135,7 +135,7 @@ Everything below is a browser check; run it against a real probe with a
 read-granting authorizer. The simplest setup is the embedded panel: `make panel`
 and start the daemon, then open it on the daemon's origin.
 
-For local development, `npm run dev` serves the panel on Vite's port. There is
+For local development, `bun run dev` serves the panel on Vite's port. There is
 no API proxy: `/api/v1` requests go to the Vite origin and fail unless a daemon
 listens there. Either use the embedded panel as above, or enter the daemon's URL
 in the `probe URL` field and allowlist the dev origin (for example

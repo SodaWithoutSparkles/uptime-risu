@@ -4,13 +4,13 @@ A static React and Vite frontend for the Risu daemon. The build emits an operato
 
 ## Build and preview
 
-Use Node.js 22.12 or later.
+Use Bun 1.3.14 or later.
 
 ```sh
 cd new_panel/risu
-npm ci
-npm run build
-npm run preview -- --host 127.0.0.1
+bun install --frozen-lockfile
+bun run build
+bun run preview -- --host 127.0.0.1
 ```
 
 The operator dashboard opens with labeled sample data. Choose **Connect probe** and enter the daemon’s origin and a token configured under `access.tokens`. The browser remembers the origin and keeps the token in session storage scoped to that origin.
