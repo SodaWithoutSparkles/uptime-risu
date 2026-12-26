@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/sodawithoutsparkles/uptime-risu/internal/clock"
@@ -38,14 +39,14 @@ import (
 //
 // Disabled monitors and monitors with max_age zero keep their observation
 // age so a later reload can enable expiry without restarting the window.
-func (e *Engine) ageAtBoot(ctx context.Context) ([]deferredBootExpiry, []groupSinkTransition, []staleSink) {
+func (e *Engine) ageAtBoot(ctx context.Context, generationFloor time.Time) ([]deferredBootExpiry, []groupSinkTransition, []staleSink) {
 	wall := e.clk.Now()
 	nowMono := e.clk.Monotonic()
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	var expired []expiredResource
+	var due []expiredResource
 	var pending []staleSink
 	for _, id := range e.monitorOrder {
 		m := e.monitors[id]
@@ -72,21 +73,17 @@ func (e *Engine) ageAtBoot(ctx context.Context) ([]deferredBootExpiry, []groupSi
 			continue
 		}
 
-		tr, transitionID, sink, changed, err := e.expire(ctx, m, wall)
-		if err != nil {
-			// Keep the age so the next sweep retries the failed write.
-			e.log.Error("boot staleness transition failed; keeping the restored state",
-				"monitor", id, "error", err)
-			continue
+		// The previous interval stopped being trustworthy at the deadline,
+		// even if the daemon could only record that fact on restart. A newly
+		// applied policy cannot change history before it took effect.
+		at := wall.Add(m.cfg.MaxAge - age)
+		if at.Before(generationFloor) {
+			at = generationFloor
 		}
-		if !changed {
-			// Already in the expiry target (a push monitor that was DOWN and
-			// stayed silent): the observation is dropped but there is no state
-			// change to write, publish or roll up.
-			continue
+		if at.Before(m.intervalStart) {
+			at = m.intervalStart
 		}
-		expired = append(expired, expiredResource{id: id, at: tr.At})
-		pending = append(pending, staleSink{t: tr, id: transitionID, sink: sink, class: m.lastClass, diagnostic: m.errText})
+		due = append(due, expiredResource{id: id, at: at})
 	}
 
 	// Defer groups that already carry a durable pending repair (and their
@@ -114,7 +111,7 @@ func (e *Engine) ageAtBoot(ctx context.Context) ([]deferredBootExpiry, []groupSi
 	}
 	var deferredExpiries []deferredBootExpiry
 	var immediateSinks []groupSinkTransition
-	for _, x := range expired {
+	rollUp := func(x expiredResource) {
 		cause := expiryCause(e.monitors[x.id].cfg.Type)
 		affected := e.ancestors(x.id)
 		immediate := make(map[string]bool, len(affected))
@@ -136,6 +133,39 @@ func (e *Engine) ageAtBoot(ctx context.Context) ([]deferredBootExpiry, []groupSi
 				cause:    cause,
 			})
 		}
+	}
+
+	// Replay distinct deadlines in time order. Apply all simultaneous
+	// expiries before evaluating their groups to avoid transient verdicts.
+	sort.SliceStable(due, func(i, j int) bool { return due[i].at.Before(due[j].at) })
+	var batch []expiredResource
+	for _, x := range due {
+		if len(batch) > 0 && !batch[0].at.Equal(x.at) {
+			for _, committed := range batch {
+				rollUp(committed)
+			}
+			batch = batch[:0]
+		}
+		id := x.id
+		m := e.monitors[id]
+		tr, transitionID, sink, changed, err := e.expire(ctx, m, x.at)
+		if err != nil {
+			// Keep the age so the next sweep retries the failed write.
+			e.log.Error("boot staleness transition failed; keeping the restored state",
+				"monitor", id, "error", err)
+			continue
+		}
+		if !changed {
+			// Already in the expiry target (a push monitor that was DOWN and
+			// stayed silent): the observation is dropped but there is no state
+			// change to write, publish or roll up.
+			continue
+		}
+		batch = append(batch, x)
+		pending = append(pending, staleSink{t: tr, id: transitionID, sink: sink, class: m.lastClass, diagnostic: m.errText})
+	}
+	for _, committed := range batch {
+		rollUp(committed)
 	}
 	return deferredExpiries, immediateSinks, pending
 }
@@ -342,7 +372,7 @@ type staleSink struct {
 	diagnostic string
 }
 
-// expiredResource is one committed expiry whose groups still need reevaluating.
+// expiredResource identifies a monitor and its effective expiry time.
 // It carries the transition's (clamped) At so the group pass is dated with the
 // child transition it follows rather than with the sweep's wall reading, which
 // the expiry may have had to move forward (D10.3).
