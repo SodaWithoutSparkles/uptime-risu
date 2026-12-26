@@ -115,6 +115,10 @@ export function history(connection, { kind, id, hours, results, now = Date.now()
   return request(connection, path, { params, signal });
 }
 
+export function bulkPublicHistory(connection, { window = '24h', signal } = {}) {
+  return request(connection, 'status/history', { params: { window }, signal });
+}
+
 export function incidents(connection, { kind, id, status, limit = 50, publicView, signal } = {}) {
   const path = publicView ? `status/${encodeURIComponent(id)}/incidents` : 'incidents';
   const params = publicView ? { limit } : { kind, resource: id, state: status, limit };
