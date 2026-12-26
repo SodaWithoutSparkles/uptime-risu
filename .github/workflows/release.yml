@@ -148,8 +148,9 @@ jobs:
           test "$(./bin/risu-linux-amd64 version)" = "risu $stamp"
           test "$(./bin/risud-linux-amd64 -version)" = "risud $stamp"
           cp LICENSE NOTICE "$RUNNER_TEMP/risu-panel.tar.gz" bin/
+          python3 scripts/third_party_notices.py > bin/THIRD_PARTY_NOTICES.txt
           cd bin
-          sha256sum LICENSE NOTICE risu-panel.tar.gz risu{,d,c}-linux-{amd64,arm64} > SHA256SUMS
+          sha256sum LICENSE NOTICE THIRD_PARTY_NOTICES.txt risu-panel.tar.gz risu{,d,c}-linux-{amd64,arm64} > SHA256SUMS
           sha256sum --check SHA256SUMS
 
       - name: tag and push
@@ -180,5 +181,5 @@ jobs:
             --title "$NEXT" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --verify-tag "${flags[@]}" \
-            LICENSE NOTICE SHA256SUMS risu-panel.tar.gz \
+            LICENSE NOTICE THIRD_PARTY_NOTICES.txt SHA256SUMS risu-panel.tar.gz \
             risu{,d,c}-linux-{amd64,arm64}
