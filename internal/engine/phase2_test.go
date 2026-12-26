@@ -274,6 +274,9 @@ func TestGlobalConcurrencyCapRunsLateOnce(t *testing.T) {
 	// deliberately reports no lag, §7).
 	h.waitFor("both boot checks to be recorded", func() bool { return h.resultCount() >= 2 })
 	slot := h.nextCheckAt("b")
+	h.waitFor("the next check timer", func() bool {
+		return !h.isRunning("a") && !h.isRunning("b") && h.clk.HasTimerAt(slot)
+	})
 
 	// From now on the target holds requests: one monitor takes the only slot,
 	// the other is due but cannot start.

@@ -223,6 +223,22 @@ func (f *Fake) After(d time.Duration) <-chan time.Time {
 	return ch
 }
 
+// HasTimerAt reports whether a pending After timer is scheduled for wall time t.
+// Tests use it to ensure a goroutine has registered its timer before Advance
+// jumps past the deadline.
+func (f *Fake) HasTimerAt(t time.Time) bool {
+	t = t.UTC()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	target := t.Sub(f.origin.Add(f.offset))
+	for _, tm := range f.timers {
+		if tm.deadline == target {
+			return true
+		}
+	}
+	return false
+}
+
 // nowLocked returns the current wall clock. Callers must hold f.mu.
 func (f *Fake) nowLocked() time.Time {
 	return f.origin.Add(f.mono).Add(f.offset).UTC()

@@ -280,6 +280,10 @@ func testResourceMonitors(t *testing.T) {
 	// Phase B: ten healthy intervals. After each advance every monitor must run
 	// exactly once more.
 	for round := 1; round <= 10; round++ {
+		next := clk.Now().Add(resourceInterval)
+		waitFor(t, 10*time.Second, fmt.Sprintf("round %d timer", round), func() bool {
+			return clk.HasTimerAt(next)
+		})
 		clk.Advance(resourceInterval)
 		waitFor(t, 30*time.Second, fmt.Sprintf("round %d to complete", round), func() bool {
 			return tg.total.Load() == int64(resourceMonitorCount*(round+1)+resourceConcurrency)
@@ -462,6 +466,10 @@ func testResourceSSE(t *testing.T) {
 
 	// One real transition: monitor 0 starts failing, the clock reaches its next
 	// slot, the engine commits the transition and publishes it.
+	next := clk.Now().Add(resourceInterval)
+	waitFor(t, 10*time.Second, "next check timer", func() bool {
+		return clk.HasTimerAt(next)
+	})
 	tg.fail.Store(true)
 	clk.Advance(resourceInterval)
 	waitFor(t, 20*time.Second, "every SSE client to receive the transition event", func() bool {
