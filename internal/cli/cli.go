@@ -21,7 +21,7 @@ import (
 
 // Version is the base version stamped from version.txt at build time.
 var (
-	Version = "0.4.0-alpha.1"
+	Version = "0.4.0-alpha.2"
 	Commit  = "" // short commit hash; empty for plain `go build` / `go test`
 	Dirty   = "" // "1" when the working tree was modified at build time
 	Nightly = "" // "1" when built with the nightly marker
